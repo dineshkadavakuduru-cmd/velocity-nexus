@@ -18,26 +18,32 @@ const DynamicGameCanvas = dynamic(
 
 function RaceContent() {
   const searchParams = useSearchParams();
-  const mode = (searchParams?.get("mode") || "single") as "single" | "multiplayer";
-  const quality = (searchParams?.get("quality") || "High") as QualityPreset;
+  const mode = searchParams?.get("mode") === "multiplayer" ? "multiplayer" : "single";
+  const quality = searchParams?.get("quality") as QualityPreset | null;
+
+  return <RaceSession key={mode} mode={mode} quality={quality} />;
+}
+
+function RaceSession({ mode, quality }: { mode: "single" | "multiplayer"; quality: QualityPreset | null }) {
   const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
-    useGameStore.getState().resetRace();
+    if (mode === "single") useGameStore.getState().resetRace();
     // ?quality= link param seeds the persisted setting on first load.
-    const q = searchParams?.get("quality") as QualityPreset | null;
-    if (q === "Low" || q === "Medium" || q === "High" || q === "Ultra") {
-      useSettingsStore.getState().setQuality(q);
+    setIsReady(true);
+  }, [mode]);
+
+  useEffect(() => {
+    if (quality === "Low" || quality === "Medium" || quality === "High" || quality === "Ultra") {
+      useSettingsStore.getState().setQuality(quality);
     }
-    const timer = setTimeout(() => setIsReady(true), 100);
-    return () => clearTimeout(timer);
-  }, [searchParams]);
+  }, [quality]);
 
   if (!isReady) {
     return <LoadingScreen progress={30} label="Preparing the track" />;
   }
 
-  return <DynamicGameCanvas mode={mode} quality={quality} />;
+  return <DynamicGameCanvas mode={mode} />;
 }
 
 const RacePage = () => {

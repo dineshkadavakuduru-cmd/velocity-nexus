@@ -181,6 +181,8 @@ export const useGameStore = create<GameState>()(
             raceFinished: false,
              raceResults: null,
              totalCheckpoints: 10,
+             localPlayerId: "",
+             isPaused: false,
            }),
 
         addPlayer: (player) =>

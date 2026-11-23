@@ -29,15 +29,19 @@ export const getSocketUrl = (): string | null => {
 
   if (pageIsHttps) {
     url = url.replace(/^http:\/\//i, "https://").replace(/^ws:\/\//i, "wss://");
-  } else {
-    url = url.replace(/^https:\/\//i, "http://").replace(/^wss:\/\//i, "ws://");
   }
   // Socket.IO accepts a ws(s):// URL; normalise it to the http(s) form it
   // prefers internally so the same string works for the /health probe too.
   url = url.replace(/^wss:\/\//i, "https://").replace(/^ws:\/\//i, "http://");
   // Remove any /socket.io path suffix that may have been accidentally included.
   url = url.replace(/\/socket\.io.*$/, "");
-  return url;
+  try {
+    const endpoint = new URL(url);
+    if (!["http:", "https:"].includes(endpoint.protocol)) return null;
+    return endpoint.origin;
+  } catch {
+    return null;
+  }
 };
 
 const SESSION_CLIENT_ID_KEY = "vn-client-id";
@@ -93,6 +97,7 @@ export const getConnectionState = (): ConnectionState => connectionState;
 
 export const onConnectionStateChange = (listener: (state: ConnectionState) => void): (() => void) => {
   stateListeners.add(listener);
+  listener(connectionState);
   return () => stateListeners.delete(listener);
 };
 
@@ -139,15 +144,14 @@ export const initSocket = (): Socket | null => {
   }
   if (!socket) {
     socket = io(socketUrl, {
-      transports: ["websocket", "polling"],
+      transports: ["polling", "websocket"],
+      tryAllTransports: true,
       reconnection: true,
-      // Generous window so a cold-starting free-tier host (~30-60s) can come
-      // back before the client declares the server offline.
-      reconnectionAttempts: 25,
+      reconnectionAttempts: 4,
       reconnectionDelay: 1000,
       reconnectionDelayMax: 8000,
       autoConnect: false,
-      timeout: 20000,
+      timeout: 7000,
     });
 
     socket.io.on("reconnect_attempt", () => {
@@ -160,22 +164,17 @@ export const initSocket = (): Socket | null => {
     });
 
     socket.on("connect_error", (err) => {
-      console.error("[Socket] Connection error:", err.message);
-      if (err.message.includes("CORS") || err.message.includes("origin")) {
-        setConnectionState("SERVER_OFFLINE");
-      }
+      console.warn("[Socket] Connection error:", err.message);
+      setConnectionState(socket?.active ? "RECONNECTING" : "SERVER_OFFLINE");
     });
 
     socket.on("disconnect", (reason) => {
-      if (reason === "io server disconnect") {
+      stopLatencyMonitor();
+      if (reason === "io server disconnect" || reason === "io client disconnect") {
         setConnectionState("DISCONNECTED");
       } else {
         setConnectionState("RECONNECTING");
       }
-    });
-
-    socket.io.on("reconnect", () => {
-      setConnectionState("CONNECTED");
     });
 
     socket.io.on("reconnect_failed", () => {
@@ -199,13 +198,14 @@ export const disconnectSocket = () => {
 
 /** Force a fresh connection attempt, useful for manual retry. */
 export const retryConnection = () => {
-  disconnectSocket();
+  if (socket?.connected) return socket;
+  socket?.disconnect();
   return connectSocket();
 };
 
 export const connectSocket = () => {
   const s = initSocket();
-  if (s && !s.connected) {
+  if (s && !s.active) {
     setConnectionState("CONNECTING");
     s.connect();
   }
@@ -222,22 +222,31 @@ export const emitWithResponse = <T>(
   responseEvent: string,
   timeoutMs = 8000,
 ): Promise<T> => {
-  const s = initSocket();
-  if (!s) return Promise.reject(new Error("Multiplayer is currently unavailable. Please try again later."));
-  if (!s.connected) {
-    setConnectionState("CONNECTING");
-    s.connect();
-  }
+  const s = getSocket();
+  if (!s?.connected) return Promise.reject(new Error("Multiplayer is currently unavailable. Please try again later."));
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
+    const cleanup = () => {
+      clearTimeout(timer);
       s.off(responseEvent, onResponse);
+      s.off("error", onError);
+      s.off("disconnect", onDisconnect);
+    };
+    const timer = setTimeout(() => {
+      cleanup();
       reject(new Error("Server did not respond in time"));
     }, timeoutMs);
     const onResponse = (data: T) => {
-      clearTimeout(timer);
+      cleanup();
       resolve(data);
     };
-    s.once(responseEvent, onResponse as (...args: unknown[]) => void);
+    const onError = (message: string) => {
+      cleanup();
+      reject(new Error(message));
+    };
+    const onDisconnect = () => onError("Multiplayer is currently unavailable. Please try again later.");
+    s.once(responseEvent, onResponse);
+    s.once("error", onError);
+    s.once("disconnect", onDisconnect);
     s.emit(emitEvent, payload);
   });
 };

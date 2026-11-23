@@ -1,16 +1,15 @@
 ﻿"use client";
 
-import { useRef, useEffect, useState, useMemo } from "react";
+import { useRef, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
-import { usePlane, useBox, useTrimesh } from "@react-three/cannon";
+import { useBox } from "@react-three/cannon";
 import { TRACK_CONFIGS } from "@/lib/constants";
-import { TrackConfig, Vector3 } from "@/types";
+import { TrackConfig } from "@/types";
 import * as THREE from "three";
 
 interface TrackProps {
   trackId?: string;
-  onLoadComplete?: () => void;
   playerRef?: React.RefObject<THREE.Object3D | null>;
   onCheckpoint?: (index: number) => void;
 }
@@ -24,17 +23,23 @@ interface CheckpointProps {
 
 export const Checkpoint = ({ position, index, playerRef, onComplete }: CheckpointProps) => {
   const checkpointRef = useRef<THREE.Mesh>(null);
+  const previousPosition = useRef<THREE.Vector3 | null>(null);
+  const segment = useMemo(() => new THREE.Line3(), []);
+  const closest = useMemo(() => new THREE.Vector3(), []);
 
   useFrame(() => {
     if (!checkpointRef.current || !playerRef?.current) return;
-    const distance = checkpointRef.current.position.distanceTo(playerRef.current.position);
-    if (distance < 3 && onComplete) {
-      onComplete(index);
-    }
+    const center = checkpointRef.current.position;
+    const point = playerRef.current.position;
+    const previous = previousPosition.current ??= point.clone();
+    const wasOutside = previous.distanceToSquared(center) >= 16;
+    segment.set(previous, point).closestPointToPoint(center, true, closest);
+    previous.copy(point);
+    if (wasOutside && closest.distanceToSquared(center) < 16) onComplete?.(index);
   });
 
   return (
-    <mesh ref={checkpointRef} position={position}>
+    <mesh ref={checkpointRef} position={position} rotation={[0, Math.atan2(-position[2], position[0]), 0]}>
       <torusGeometry args={[3, 0.08, 8, 32]} />
       <meshBasicMaterial color={index === 0 ? "#f59e0b" : "#64d8ff"} transparent opacity={0.45} />
     </mesh>
@@ -47,7 +52,7 @@ interface BoxColliderProps {
 }
 
 const BoxCollider = ({ args, position }: BoxColliderProps) => {
-  const [ref] = useBox(() => ({
+  const [ref] = useBox<THREE.Mesh>(() => ({
     args,
     position,
     type: "Static",
@@ -55,7 +60,7 @@ const BoxCollider = ({ args, position }: BoxColliderProps) => {
   }));
 
   return (
-    <mesh ref={ref as any} visible={false}>
+    <mesh ref={ref} visible={false}>
       <boxGeometry args={args} />
       <meshBasicMaterial transparent opacity={0} />
     </mesh>
@@ -89,101 +94,26 @@ export const TrackBarriers = ({
   );
 };
 
-const TrackRoad = ({ trackId }: { trackId: string }) => {
-  const track = TRACK_CONFIGS.find((t) => t.id === trackId) || TRACK_CONFIGS[0];
-
-  const [ref] = usePlane(() => ({
-    rotation: [-Math.PI / 2, 0, 0],
-    position: [0, -0.5, 0],
-    type: "Static",
-  }));
-
-  const roadTexture = useTexture("/textures/road-asphalt.jpg") as THREE.Texture;
-  const normalTexture = useTexture("/textures/road-normal.jpg") as THREE.Texture;
-
-  useEffect(() => {
-    if (roadTexture) {
-      roadTexture.wrapS = THREE.RepeatWrapping;
-      roadTexture.wrapT = THREE.RepeatWrapping;
-      roadTexture.repeat.set(4, 4);
-    }
-    if (normalTexture) {
-      normalTexture.wrapS = THREE.RepeatWrapping;
-      normalTexture.wrapT = THREE.RepeatWrapping;
-      normalTexture.repeat.set(4, 4);
-    }
-  }, [roadTexture, normalTexture]);
-
-  const trackColor = track.timeOfDay === "night" ? "#333333" : "#555555";
-
+const TrackRoad = ({ track }: { track: TrackConfig }) => {
+  const radius = Math.hypot(track.checkpoints[0].x, track.checkpoints[0].z);
+  const asphalt = useTexture("/textures/road-asphalt.jpg");
   return (
-    <mesh ref={ref as any} receiveShadow>
-      <planeGeometry args={[200, 200]} />
-      <meshStandardMaterial
-        map={roadTexture || undefined}
-        normalMap={normalTexture || undefined}
-        color={trackColor}
-      />
-    </mesh>
-  );
-};
-
-const ProceduralTrack = ({ trackId }: { trackId: string }) => {
-  const track = TRACK_CONFIGS.find((t) => t.id === trackId) || TRACK_CONFIGS[0];
-
-  const curve = useMemo(() => {
-    const points: THREE.Vector3[] = [];
-    for (let i = 0; i <= 32; i++) {
-      const angle = (i / 32) * Math.PI * 4;
-      const radius = 30 + Math.sin(i * 0.5) * 10;
-      const height = Math.sin(i * 0.3) * 2;
-      points.push(new THREE.Vector3(Math.cos(angle) * radius, height, Math.sin(angle) * radius));
-    }
-    return new THREE.CatmullRomCurve3(points);
-  }, []);
-
-  const trackShape = useMemo(() => {
-    const shape = new THREE.Shape();
-    shape.absarc(0, 0, 4, 0, Math.PI * 2, true);
-    return shape;
-  }, []);
-
-  const extrudeSettings = useMemo(() => ({
-    steps: 64,
-    bevelEnabled: false,
-    extrudePath: curve,
-  }), [curve]);
-
-  const roadTexture = useTexture("/textures/road-asphalt.jpg") as THREE.Texture;
-
-  useEffect(() => {
-    if (roadTexture) {
-      roadTexture.wrapS = THREE.RepeatWrapping;
-      roadTexture.wrapT = THREE.RepeatWrapping;
-      roadTexture.repeat.set(1, 20);
-    }
-  }, [roadTexture]);
-
-  const trackColor = track.timeOfDay === "night" ? "#444444" : "#555555";
-
-  const geometry = useMemo(() => new THREE.ExtrudeGeometry(trackShape, extrudeSettings), [trackShape, extrudeSettings]);
-
-  const [ref] = useTrimesh(() => ({
-    args: [geometry.attributes.position.array as Float32Array, geometry.index?.array as Float32Array | undefined],
-    type: "Static",
-    material: "ground",
-  }) as any, [] as any);
-
-  return (
-    <mesh ref={ref as any} receiveShadow>
-      <primitive object={geometry} attach="geometry" />
-      <meshStandardMaterial
-        map={roadTexture || undefined}
-        color={trackColor}
-        metalness={0.7}
-        roughness={0.3}
-      />
-    </mesh>
+    <group rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh position={[0, 0, -0.5]} receiveShadow>
+        <planeGeometry args={[200, 200]} />
+        <meshStandardMaterial color={track.timeOfDay === "night" ? "#242a32" : "#606466"} />
+      </mesh>
+      <mesh receiveShadow>
+        <ringGeometry args={[radius - 5, radius + 5, 96]} />
+        <meshStandardMaterial map={asphalt} color="#7a8188" roughness={0.86} />
+      </mesh>
+      {[radius - 4.7, radius + 4.7].map((edge) => (
+        <mesh key={edge} position={[0, 0, 0.02]}>
+          <ringGeometry args={[edge - 0.09, edge + 0.09, 96]} />
+          <meshBasicMaterial color="#d7e5e8" />
+        </mesh>
+      ))}
+    </group>
   );
 };
 
@@ -214,19 +144,12 @@ export const StartLine = ({
 
 export const Track = ({
   trackId = "neon-tokyo",
-  onLoadComplete,
   playerRef,
   onCheckpoint,
 }: TrackProps) => {
-  const [isLoaded, setIsLoaded] = useState(false);
-
   const track = TRACK_CONFIGS.find((t) => t.id === trackId) || TRACK_CONFIGS[0];
 
-  const startPositions: [number, number, number][] = (track.startPositions.length > 0
-    ? track.startPositions
-    : [{ x: 0, y: 1, z: 30 }]
-  ).map((v) => [v.x, v.y, v.z]);
-
+  const start = track.checkpoints[0];
   const trackBounds = {
     minX: -80,
     maxX: 80,
@@ -236,19 +159,10 @@ export const Track = ({
 
   const checkpoints: [number, number, number][] = track.checkpoints.map((v) => [v.x, v.y, v.z]);
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setIsLoaded(true);
-      onLoadComplete?.();
-    }, 500);
-    return () => clearTimeout(timer);
-  }, [onLoadComplete]);
-
   return (
     <group>
-      <TrackRoad trackId={trackId} />
-      <ProceduralTrack trackId={trackId} />
-      <StartLine positions={startPositions} />
+      <TrackRoad track={track} />
+      <StartLine positions={[[start.x, 0, start.z]]} />
       <TrackBarriers trackBounds={trackBounds} />
       {checkpoints.map((position, index) => (
         <Checkpoint

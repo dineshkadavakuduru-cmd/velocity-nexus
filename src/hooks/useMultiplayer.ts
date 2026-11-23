@@ -19,6 +19,7 @@ import {
 import { clearActiveRoom, getActiveRoom, setActiveRoom } from "@/lib/session";
 
 const UPDATE_THROTTLE_MS = 50;
+const boundSockets = new WeakSet<Socket>();
 /** Cold-starting free-tier hosts can take ~30-60s to answer the first join. */
 const ROOM_ACTION_TIMEOUT_MS = 25000;
 /** Errors that mean the held/persisted slot is gone for good. */
@@ -36,7 +37,7 @@ const describeRoomError = (err: unknown): string => {
   return message || "Something went wrong reaching the multiplayer server.";
 };
 
-export const useMultiplayer = () => {
+export const useMultiplayer = (enabled = false) => {
   const raceStatus = useGameStore((s) => s.raceStatus);
   const raceTime = useGameStore((s) => s.raceTime);
   const players = useGameStore((s) => s.players);
@@ -48,13 +49,12 @@ export const useMultiplayer = () => {
   const lobbyConnected = useLobbyStore((s) => s.isConnected);
   const lobbyHost = useLobbyStore((s) => s.isHost);
 
-  const listenersBoundRef = useRef(false);
-  const hasConnectedRef = useRef(false);
   const lastUpdateSentRef = useRef(0);
 
   const bindListeners = useCallback((s: Socket) => {
-    if (listenersBoundRef.current) return;
-    listenersBoundRef.current = true;
+    if (boundSockets.has(s)) return;
+    boundSockets.add(s);
+    let hasConnected = false;
     const lobby = useLobbyStore.getState;
     const game = useGameStore.getState;
 
@@ -67,7 +67,7 @@ export const useMultiplayer = () => {
       const active = ls.roomCode
         ? { roomCode: ls.roomCode, playerName: ls.playerName }
         : getActiveRoom();
-      if (active?.roomCode && (hasConnectedRef.current || !ls.roomCode)) {
+      if (active?.roomCode && (hasConnected || !ls.roomCode)) {
         if (!ls.roomCode) ls.setPlayerName(active.playerName || "Racer");
         setActiveRoom({ roomCode: active.roomCode, playerName: active.playerName || "Racer" });
         s.emit("join_room", {
@@ -78,7 +78,7 @@ export const useMultiplayer = () => {
       } else {
         ls.setError(null);
       }
-      hasConnectedRef.current = true;
+      hasConnected = true;
     });
 
     s.on("disconnect", () => {
@@ -197,7 +197,9 @@ export const useMultiplayer = () => {
       game().setRaceTime(data.raceTime);
       game().setRaceStatus(data.raceStatus);
       Object.entries(data.players).forEach(([id, state]) => {
-        game().setPlayerState(id, {
+        const gs = game();
+        if (id === gs.localPlayerId) return;
+        gs.setPlayerState(id, {
           position: state.position,
           rotation: state.rotation,
           velocity: state.velocity,
@@ -229,52 +231,24 @@ export const useMultiplayer = () => {
   }, []);
 
   const connect = useCallback(() => {
-    if (!hasSocketUrl()) {
-      useLobbyStore.getState().setIsConnected(false);
-      return null;
-    }
-    const s = connectSocket();
-    if (!s) return null;
-    useLobbyStore.getState().setIsLoading(true);
-    bindListeners(s);
-    if (s.connected) useLobbyStore.getState().setIsLoading(false);
-    return s;
+    const s = initSocket();
+    if (s) bindListeners(s);
+    return connectSocket();
   }, [bindListeners]);
 
-  // Keep lobby isConnected in sync with the socket connection state machine.
-  // Unbind on unmount so hot-reloads / navigation never stack listeners.
   useEffect(() => {
-    const unsub = onConnectionStateChange((state) => {
+    if (!enabled) return;
+    const unsubscribe = onConnectionStateChange((state) => {
       useLobbyStore.getState().setIsConnected(state === "CONNECTED");
-      if (state === "CONNECTED" || state === "SERVER_OFFLINE" || state === "DISCONNECTED") {
-        useLobbyStore.getState().setIsLoading(false);
-      }
     });
-    // Sync initial state on mount.
-    useLobbyStore.getState().setIsConnected(getConnectionState() === "CONNECTED");
-    return () => {
-      unsub();
-      listenersBoundRef.current = false;
-    };
-  }, []);
-
-  // Auto-connect when a socket URL is configured so the lobby shows the
-  // real state instead of sitting on DISCONNECTED.
-  useEffect(() => {
-    if (hasSocketUrl()) {
-      connect();
-    }
-  }, [connect]);
+    connect();
+    return unsubscribe;
+  }, [connect, enabled]);
 
   const createRoom = useCallback(async (playerName: string, raceSettings: RaceSettings) => {
     const lobby = useLobbyStore.getState();
     const game = useGameStore.getState();
-    if (!hasSocketUrl()) {
-      lobby.setError("Multiplayer server URL is not configured");
-      return;
-    }
-    const s = connect();
-    if (!s) {
+    if (getConnectionState() !== "CONNECTED" || lobby.isLoading) {
       lobby.setError("Multiplayer is currently unavailable. Please try single-player or try again later.");
       return;
     }
@@ -291,6 +265,7 @@ export const useMultiplayer = () => {
       lobby.setIsHost(true);
       const me = data.players.find((p) => p.id === data.playerId) ?? data.players[0];
       if (me) {
+        game.resetRace();
         game.setLocalPlayerId(me.id);
         game.addPlayer(me);
       }
@@ -300,17 +275,12 @@ export const useMultiplayer = () => {
       lobby.setError(describeRoomError(err));
       lobby.setIsLoading(false);
     }
-  }, [connect]);
+  }, []);
 
   const joinRoom = useCallback(async (code: string, playerName: string) => {
     const lobby = useLobbyStore.getState();
     const game = useGameStore.getState();
-    if (!hasSocketUrl()) {
-      lobby.setError("Multiplayer is currently unavailable. Please try single-player or try again later.");
-      return;
-    }
-    const s = connect();
-    if (!s) {
+    if (getConnectionState() !== "CONNECTED" || lobby.isLoading) {
       lobby.setError("Multiplayer is currently unavailable. Please try single-player or try again later.");
       return;
     }
@@ -318,6 +288,7 @@ export const useMultiplayer = () => {
     lobby.setError(null);
     try {
       lobby.setPlayerName(playerName);
+      game.resetRace();
       const data = await emitWithResponse<{
         success: boolean; roomCode: string; players: PlayerState[]; settings: RaceSettings; isHost: boolean; playerId: string; hostId?: string;
       }>("join_room", { roomCode: code.toUpperCase(), playerName, clientId: getClientId() }, "joined_room", ROOM_ACTION_TIMEOUT_MS);
@@ -335,7 +306,7 @@ export const useMultiplayer = () => {
       lobby.setError(describeRoomError(err));
       lobby.setIsLoading(false);
     }
-  }, [connect]);
+  }, []);
 
   const leaveRoom = useCallback(() => {
     const lobby = useLobbyStore.getState();
@@ -404,7 +375,6 @@ export const useMultiplayer = () => {
 
   const disconnect = useCallback(() => {
     destroySocket();
-    listenersBoundRef.current = false;
     useLobbyStore.getState().setIsConnected(false);
   }, []);
 

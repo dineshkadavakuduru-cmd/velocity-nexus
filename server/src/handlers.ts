@@ -275,7 +275,7 @@ export const setupSocketServer = (io: Server) => {
         return;
       }
       Object.assign(player, update, { lastUpdateAt: Date.now() });
-      if (update.currentLap >= room.settings.laps && !player.finished) {
+      if (update.currentLap > room.settings.laps && !player.finished) {
         player.finished = true;
         player.finishTime = (Date.now() - room.raceStartTime) / 1000;
         const everyoneFinished = Array.from(room.players.values()).every((p) => p.finished);

@@ -6,7 +6,7 @@ import { COLORS } from "@/lib/constants";
 import {
   ConnectionState,
   getConnectionState,
-  hasSocketUrl,
+  retryConnection,
   onConnectionStateChange,
 } from "@/lib/socket";
 
@@ -24,12 +24,12 @@ const COPY: Record<ConnectionState, { label: string; hint: string; color: string
   },
   DISCONNECTED: {
     label: "Disconnected from race server",
-    hint: "Attempting to restore the connection.",
+    hint: "Retry the connection or continue in single-player.",
     color: COLORS.accent,
   },
   SERVER_OFFLINE: {
     label: "Race server unreachable",
-    hint: "It may be starting up (idle free hosts sleep). Retrying automatically — you can also retry or play single-player.",
+    hint: "Retry the connection or continue in single-player.",
     color: COLORS.accent,
   },
 };
@@ -46,7 +46,7 @@ export const MultiplayerStatusBanner = ({ visible = true }: { visible?: boolean 
     return onConnectionStateChange(setState);
   }, []);
 
-  if (!visible || !hasSocketUrl() || state === "CONNECTED") return null;
+  if (!visible || state === "CONNECTED") return null;
   const copy = COPY[state];
 
   return (
@@ -64,10 +64,10 @@ export const MultiplayerStatusBanner = ({ visible = true }: { visible?: boolean 
           {copy.label}
         </div>
         {copy.hint && <div className="text-xs text-secondary mt-0.5">{copy.hint}</div>}
-        {state === "SERVER_OFFLINE" && (
+        {(state === "SERVER_OFFLINE" || state === "DISCONNECTED") && (
           <div className="mt-2 flex items-center justify-center gap-3 text-xs">
             <button
-              onClick={() => window.location.reload()}
+              onClick={retryConnection}
               className="underline underline-offset-4 text-secondary hover:text-foreground"
             >
               Retry

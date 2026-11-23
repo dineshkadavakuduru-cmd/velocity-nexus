@@ -1,65 +1,43 @@
 ﻿"use client";
 
 import { useState, useCallback } from "react";
-import { motion, AnimatePresence } from "motion/react";
 import { GlassmorphicPanel, NeonText, MagneticButton } from "@/components/ui";
 import { useLobbyStore } from "@/stores/lobbyStore";
 import { useMultiplayer } from "@/hooks/useMultiplayer";
-import { COLORS, DEFAULT_RACE_SETTINGS } from "@/lib/constants";
-import { TRACK_CONFIGS, CAR_CONFIGS } from "@/lib/constants";
+import { COLORS, TRACK_CONFIGS, CAR_CONFIGS } from "@/lib/constants";
 
 export const RoomCreator = () => {
-  const { settings, setSettings, setIsLoading } = useLobbyStore();
-  const { createRoom } = useMultiplayer();
-  const [playerName, setPlayerName] = useState("Racer");
-
-  const handleCreateRoom = useCallback(() => {
-    createRoom(playerName, settings);
-  }, [createRoom, playerName, settings]);
+  const { settings, setSettings } = useLobbyStore();
 
   return (
-    <GlassmorphicPanel className="w-full max-w-md mx-auto" padding="p-6" hover>
-      <NeonText color={COLORS.primary} className="text-2xl mb-6">
-        CREATE ROOM
-      </NeonText>
-
-      <div className="space-y-4">
+      <div className="space-y-4 min-w-0">
         <div>
-          <label className="block text-sm text-secondary mb-2">Pilot Name</label>
-          <input
-            type="text"
-            value={playerName}
-            onChange={(e) => setPlayerName(e.target.value)}
-            className="w-full px-4 py-2 rounded-lg bg-input border border-border text-foreground focus:outline-none focus:border-primary transition-colors"
-            placeholder="Enter your name"
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm text-secondary mb-2">Track</label>
+          <label htmlFor="room-track" className="block text-sm text-secondary mb-2">Track</label>
           <select
+            id="room-track"
             value={settings.trackId}
             onChange={(e) => setSettings({ trackId: e.target.value })}
             className="w-full px-4 py-2 rounded-lg bg-input border border-border text-foreground focus:outline-none focus:border-primary"
           >
             {TRACK_CONFIGS.map((track) => (
               <option key={track.id} value={track.id}>
-                {track.name} â€” {track.difficulty}
+                {track.name} — {track.difficulty}
               </option>
             ))}
           </select>
         </div>
 
         <div>
-          <label className="block text-sm text-secondary mb-2">Car</label>
+          <label htmlFor="room-car" className="block text-sm text-secondary mb-2">Car</label>
           <select
+            id="room-car"
             value={settings.carId}
             onChange={(e) => setSettings({ carId: e.target.value })}
             className="w-full px-4 py-2 rounded-lg bg-input border border-border text-foreground focus:outline-none focus:border-primary"
           >
             {CAR_CONFIGS.map((car) => (
               <option key={car.id} value={car.id}>
-                {car.name} â€” {car.topSpeed} km/h
+                {car.name} — {car.topSpeed} km/h
               </option>
             ))}
           </select>
@@ -119,24 +97,12 @@ export const RoomCreator = () => {
           </div>
         </div>
       </div>
-
-      <div className="mt-6">
-        <MagneticButton
-          onClick={handleCreateRoom}
-          variant="primary"
-          size="lg"
-          className="w-full"
-        >
-          CREATE RACE
-        </MagneticButton>
-      </div>
-    </GlassmorphicPanel>
   );
 };
 
 export const RoomJoiner = () => {
   const { joinRoom } = useMultiplayer();
-  const { setIsLoading, setError } = useLobbyStore();
+  const { setError } = useLobbyStore();
   const [roomCode, setRoomCode] = useState("");
   const [playerName, setPlayerName] = useState("Racer");
 

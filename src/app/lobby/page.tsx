@@ -1,22 +1,23 @@
 ﻿"use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
 import { NeonText, GlassmorphicPanel, SparklesBackground, LatencyIndicator } from "@/components/ui";
 import { RoomCreator, PlayerList, ChatBox, ReadyButton } from "@/components/lobby";
 import { COLORS } from "@/lib/constants";
 import { useLobbyStore } from "@/stores/lobbyStore";
 import { useMultiplayer } from "@/hooks/useMultiplayer";
-import { getConnectionState, onConnectionStateChange, checkServerHealth, retryConnection } from "@/lib/socket";
+import { getConnectionState, onConnectionStateChange, retryConnection } from "@/lib/socket";
 
 const LobbyPage = () => {
   const [mode, setMode] = useState<"create" | "join">("create");
-  const { roomCode, isHost, players, settings, isReady, isLoading, error: lobbyError } = useLobbyStore();
-  const { createRoom, joinRoom, leaveRoom, isConnected } = useMultiplayer();
+  const { roomCode, settings, isLoading, error: lobbyError } = useLobbyStore();
+  const { createRoom, joinRoom, leaveRoom, raceStatus } = useMultiplayer(true);
+  const router = useRouter();
   const [playerName, setPlayerName] = useState("Racer");
   const [joinCode, setJoinCode] = useState("");
-  const [connectionState, setConnectionState] = useState(getConnectionState());
-  const [serverHealthy, setServerHealthy] = useState(false);
+  const connectionState = useSyncExternalStore(onConnectionStateChange, getConnectionState, () => "CONNECTING");
 
   const handleCreateRoom = useCallback(() => {
     createRoom(playerName, settings);
@@ -32,19 +33,10 @@ const LobbyPage = () => {
   };
 
   useEffect(() => {
-    const checkHealth = async () => {
-      const health = await checkServerHealth();
-      setServerHealthy(health.ok);
-    };
-    checkHealth();
-    const interval = setInterval(checkHealth, 30000);
-    return () => clearInterval(interval);
-  }, []);
-
-  useEffect(() => {
-    const unsub = onConnectionStateChange(setConnectionState);
-    return unsub;
-  }, []);
+    if (roomCode && (raceStatus === "countdown" || raceStatus === "racing")) {
+      router.replace("/race?mode=multiplayer");
+    }
+  }, [roomCode, raceStatus, router]);
 
   const getConnectionStatusText = () => {
     switch (connectionState) {
@@ -57,7 +49,7 @@ const LobbyPage = () => {
       case "DISCONNECTED":
         return "Disconnected from server";
       case "SERVER_OFFLINE":
-        return "Multiplayer server unavailable (it may be waking up — free hosts sleep when idle)";
+        return "Multiplayer server unavailable";
       default:
         return "Unknown connection state";
     }
@@ -103,20 +95,17 @@ const LobbyPage = () => {
               role="status"
             >
               {getConnectionStatusText()}
-              {serverHealthy ? " (server healthy)" : ""}
             </motion.p>
             <div className="mt-3 flex justify-center">
               <LatencyIndicator />
             </div>
-            {(connectionState === "SERVER_OFFLINE" || connectionState === "DISCONNECTED") && (
-              <div className="mt-3 flex items-center justify-center gap-3 text-sm">
-                <button
-                  onClick={retryConnection}
-                  className="underline underline-offset-4 text-secondary hover:text-foreground"
-                >
-                  Retry
-                </button>
-                <span className="text-secondary">·</span>
+            {connectionState !== "CONNECTED" && (
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-3 text-sm">
+                {(connectionState === "SERVER_OFFLINE" || connectionState === "DISCONNECTED") && (
+                  <button onClick={retryConnection} className="underline underline-offset-4 text-secondary hover:text-foreground">
+                    Retry
+                  </button>
+                )}
                 <a href="/race?mode=single" className="underline underline-offset-4 text-secondary hover:text-foreground">
                   Play single-player instead
                 </a>
@@ -200,7 +189,7 @@ const LobbyPage = () => {
                       whileHover={connectionState === "CONNECTED" ? { boxShadow: `${COLORS.primary}30 0 0 20px, ${COLORS.neonOrange}20 0 0 30px` } : {}}
                       whileTap={connectionState === "CONNECTED" ? { scale: 0.95 } : {}}
                     >
-                      {connectionState === "CONNECTED" ? "CREATE AND START" : "WAITING FOR SERVER..."}
+                      {connectionState === "CONNECTED" ? "CREATE RACE" : "WAITING FOR SERVER..."}
                     </motion.button>
                   </div>
                 </GlassmorphicPanel>
@@ -300,6 +289,13 @@ const LobbyPage = () => {
           <NeonText color={COLORS.primary} glowIntensity="high" className="text-2xl">
             ROOM {roomCode}
           </NeonText>
+          {connectionState !== "CONNECTED" && (
+            <div className="mt-3 flex flex-wrap justify-center gap-3 text-sm">
+              <span role="status">{getConnectionStatusText()}</span>
+              <button onClick={retryConnection} className="underline">Retry</button>
+              <a href="/race?mode=single" className="underline">Play single-player instead</a>
+            </div>
+          )}
         </motion.div>
 
         <div className="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-3 gap-6">

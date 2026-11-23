@@ -3,7 +3,7 @@
 import { Suspense, useRef, useEffect, useCallback, useState } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import { Physics } from "@react-three/cannon";
-import { Environment, Stats, useProgress } from "@react-three/drei";
+import { Stats } from "@react-three/drei";
 import { motion, AnimatePresence } from "motion/react";
 import * as THREE from "three";
 
@@ -24,6 +24,7 @@ import {
   LatencyIndicator,
 } from "@/components/ui";
 import { useGameStore } from "@/stores/gameStore";
+import { useLobbyStore } from "@/stores/lobbyStore";
 import { useMultiplayer } from "@/hooks/useMultiplayer";
 import { initAudio, setAudioPaused, disposeAudio, unlockAudioOnGesture } from "@/lib/audio";
 import { useGameLoop, useCountdown, useRaceTimer } from "@/hooks/useGameLoop";
@@ -36,42 +37,45 @@ const GameScene = ({
   shadowsEnabled,
   bloomEnabled,
   postEnabled,
+  onPhysicsReady,
 }: {
   mode: "single" | "multiplayer";
   quality: QualityPreset;
   shadowsEnabled: boolean;
   bloomEnabled: boolean;
   postEnabled: boolean;
+  onPhysicsReady: () => void;
 }) => {
   const { gl } = useThree();
   const vehicleRef = useRef<THREE.Object3D | null>(null);
-  const { localPlayerId, selectedCarId, selectedTrackId, cameraMode } = useGameStore();
-  const multiplayer = useMultiplayer();
+  const { localPlayerId, selectedCarId, selectedTrackId, cameraMode, isPaused, players, speedKmh } = useGameStore();
+  const roomSettings = useLobbyStore((s) => s.settings);
+  const roomPlayers = useLobbyStore((s) => s.players);
+  const trackId = mode === "multiplayer" ? roomSettings.trackId : selectedTrackId;
+  const trackConfig = TRACK_CONFIGS.find((t) => t.id === trackId) ?? TRACK_CONFIGS[0];
+  const laps = mode === "multiplayer" ? roomSettings.laps : trackConfig.laps;
+  const carId = mode === "multiplayer" ? roomSettings.carId : selectedCarId;
+  const remotePlayers = Object.values(players).filter((player) => player.id && player.id !== localPlayerId);
+  const start = trackConfig.checkpoints[0];
+  const next = trackConfig.checkpoints[1];
+  const heading = Math.atan2(start.x - next.x, start.z - next.z);
+  const lane = mode === "multiplayer" ? Math.max(0, roomPlayers.findIndex((player) => player.id === localPlayerId)) : 0;
+  const spawn: [number, number, number] = [start.x + 5 + 5 * (lane % 4), 0.95, start.z + Math.floor(lane / 4) * 3];
+
   const onCheckpoint = useCallback((index: number) => {
     const state = useGameStore.getState();
-    const expected = state.checkpoint % state.totalCheckpoints;
-    if (index !== expected || state.raceStatus !== "racing") return;
+    if (state.raceStatus !== "racing" || state.isPaused || state.currentLap > state.totalLaps) return;
+    if (index !== state.checkpoint % state.totalCheckpoints) return;
 
-    const nextCheckpoint = state.checkpoint + 1;
-    if (nextCheckpoint >= state.totalCheckpoints) {
-      const nextLap = state.currentLap + 1;
-      if (nextLap > state.totalLaps) {
-        state.setRaceStatus("finished");
-        state.setRaceResults([
-          { id: state.localPlayerId || "local", name: "You", finishTime: state.raceTime, position: 1 },
-        ]);
-        return;
-      }
-      state.setLapData(nextLap, 0, state.totalCheckpoints);
-    } else {
-      state.setLapData(state.currentLap, nextCheckpoint, state.totalCheckpoints);
+    const crossedFinish = index === 0 && state.checkpoint === state.totalCheckpoints;
+    const lap = state.currentLap + Number(crossedFinish);
+    if (lap > state.totalLaps && mode === "single") {
+      state.setRaceResults([{ id: "local", name: "You", finishTime: state.raceTime, position: 1 }]);
+      state.setRaceStatus("finished");
+      return;
     }
-  }, []);
-
-  const trackConfig = TRACK_CONFIGS.find((t) => t.id === selectedTrackId) || TRACK_CONFIGS[0];
-
-  const aiCount = mode === "single" ? 5 : Math.max(0, 5 - Object.keys(multiplayer.players).length);
-  const showAIAmount = Math.min(5, aiCount);
+    state.setLapData(lap, index + 1, state.totalCheckpoints);
+  }, [mode]);
 
   useEffect(() => {
     gl.shadowMap.enabled = shadowsEnabled && quality !== "Low";
@@ -79,18 +83,16 @@ const GameScene = ({
     gl.toneMapping = THREE.ACESFilmicToneMapping;
   }, [gl, shadowsEnabled, quality]);
 
-  useEffect(() => {
+  const handlePhysicsReady = useCallback(() => {
+    const game = useGameStore.getState();
+    game.setTotalLaps(laps);
+    game.setLapData(1, 0, trackConfig.checkpoints.length);
     if (mode === "single") {
-      const status = useGameStore.getState().raceStatus;
-      if (status === "lobby") {
-        useGameStore.getState().setRaceStatus("countdown");
-      }
+      game.setLocalPlayerId("local");
+      game.setRaceStatus("countdown");
     }
-  }, [mode]);
-
-  useEffect(() => {
-    useGameStore.getState().setTotalLaps(trackConfig.laps);
-  }, [trackConfig.laps]);
+    onPhysicsReady();
+  }, [mode, onPhysicsReady, laps, trackConfig.checkpoints.length]);
 
   return (
     <>
@@ -104,26 +106,23 @@ const GameScene = ({
         shadow-mapSize={[2048, 2048]}
       />
 
-      <Environment
-        preset={trackConfig.timeOfDay === "night" ? "night" : "apartment"}
-        environmentIntensity={0.5}
-      />
-
-      <Physics gravity={[0, -9.81, 0]}>
+      <Physics isPaused={isPaused}>
          <Track trackId={trackConfig.id} playerRef={vehicleRef} onCheckpoint={onCheckpoint} />
 
-            <Vehicle
-             carId={selectedCarId}
-            isLocal={true}
+        {(mode === "single" || (localPlayerId && roomPlayers.length > 0)) && (
+          <Vehicle
+            carId={carId}
+            isLocal
             playerId={localPlayerId}
-              networked={mode === "multiplayer"}
-              objectRef={vehicleRef}
-              position={[0, 1, 33]}
-              rotation={[0, Math.PI, 0]}
-            />
+            objectRef={vehicleRef}
+            position={spawn}
+            rotation={[0, heading, 0]}
+            onPhysicsReady={handlePhysicsReady}
+          />
+        )}
 
            {mode === "single" &&
-            Array.from({ length: showAIAmount }).map((_, i) => (
+            Array.from({ length: 5 }).map((_, i) => (
               <AIVehicle
                 key={`ai-${i}`}
                 carId={CAR_CONFIGS[i % CAR_CONFIGS.length].id}
@@ -134,7 +133,7 @@ const GameScene = ({
             ))}
 
            {mode === "multiplayer" &&
-            multiplayer.remotePlayers?.map((player: PlayerState) => (
+            remotePlayers.map((player: PlayerState) => (
               <OpponentVehicle
                 key={player.id}
                 player={player}
@@ -146,7 +145,7 @@ const GameScene = ({
       <CameraController playerRef={vehicleRef} cameraMode={cameraMode} />
 
       <ParticleEffects playerRef={vehicleRef} quality={quality} />
-      <SpeedLines speed={useGameStore.getState().speedKmh} quality={quality} />
+      <SpeedLines speed={speedKmh} quality={quality} />
       <TrailEffect playerRef={vehicleRef} enabled={quality !== "Low"} />
 
       <PostProcessing enabled={postEnabled && quality !== "Low"} bloom={bloomEnabled} quality={quality} />
@@ -196,9 +195,8 @@ export const GameCanvas = ({
   const [glError, setGlError] = useState<string | null>(null);
   const [showQuality, setShowQuality] = useState(false);
 
-  // Real asset-load progress (textures etc.) driven by three's loading manager,
-  // instead of a synthetic bar. Overlay shows only while assets are in flight.
-  const { progress: assetProgress, active: assetsLoading } = useProgress();
+  const [sceneReady, setSceneReady] = useState(false);
+  const markSceneReady = useCallback(() => setSceneReady(true), []);
 
   const closeAudioRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -240,7 +238,7 @@ export const GameCanvas = ({
         const next = order[(order.indexOf(gs.cameraMode as (typeof order)[number]) + 1) % order.length];
         gs.setCameraMode(next);
       }
-      if (e.code === "Escape") {
+      if (e.code === "Escape" && mode === "single" && sceneReady) {
         const gs = useGameStore.getState();
         if (gs.raceStatus === "racing" || gs.raceStatus === "countdown") {
           gs.setPaused(!gs.isPaused);
@@ -249,21 +247,22 @@ export const GameCanvas = ({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [mode, sceneReady]);
 
-  const multiplayer = useMultiplayer();
+  const multiplayer = useMultiplayer(mode === "multiplayer");
+  const { sendPlayerUpdate } = multiplayer;
   const { subscribeFixed } = useGameLoop({ enabled: mode === "multiplayer" });
-  useCountdown();
-  useRaceTimer();
+  useCountdown(mode === "single" && sceneReady);
+  useRaceTimer(mode === "single" && sceneReady);
 
   useEffect(() => {
-    if (mode === "multiplayer") {
+    if (mode === "multiplayer" && sceneReady) {
       return subscribeFixed(() => {
         const state = useGameStore.getState();
         if (state.raceStatus === "racing") {
           const player = state.players[state.localPlayerId];
           if (player) {
-            multiplayer.sendPlayerUpdate({
+            sendPlayerUpdate({
               position: player.position,
               rotation: player.rotation,
               velocity: player.velocity,
@@ -271,14 +270,14 @@ export const GameCanvas = ({
               throttle: state.throttle,
               brake: state.brake,
               nitro: state.nitro,
-              currentLap,
-              checkpoint,
+              currentLap: state.currentLap,
+              checkpoint: state.checkpoint,
             });
           }
         }
       });
     }
-  }, [subscribeFixed, mode, multiplayer, currentLap, checkpoint]);
+  }, [subscribeFixed, mode, sendPlayerUpdate, sceneReady]);
 
   const totalPlayers = mode === "single" ? 6 : (multiplayer.players ? Object.keys(multiplayer.players).length : 1);
 
@@ -336,7 +335,6 @@ export const GameCanvas = ({
   return (
     <div className="relative w-full h-screen">
       <Canvas
-        key={`${quality}-${shadowsEnabled}-${postEnabled}`}
         camera={{ position: [0, 5, 15], fov: 70 }}
         dpr={dpr}
         gl={{ antialias: quality === "High" || quality === "Ultra", preserveDrawingBuffer: true, powerPreference: "high-performance" }}
@@ -357,14 +355,13 @@ export const GameCanvas = ({
             shadowsEnabled={shadowsEnabled}
             bloomEnabled={bloomEnabled}
             postEnabled={postEnabled}
+            onPhysicsReady={markSceneReady}
           />
         </Suspense>
       </Canvas>
 
-      <CountdownOverlay count={countdown} />
-
-      {/* Real asset-loading screen while textures stream in. */}
-      {assetsLoading && <LoadingScreen progress={Math.max(5, assetProgress)} label="Loading track assets" />}
+      {sceneReady && raceStatus === "countdown" && <CountdownOverlay count={countdown} />}
+      {!sceneReady && <LoadingScreen progress={80} label="Preparing race physics" />}
 
       {/* Clear in-game signal when the multiplayer server drops or wakes up. */}
       <MultiplayerStatusBanner visible={mode === "multiplayer"} />
@@ -381,7 +378,7 @@ export const GameCanvas = ({
         >
           QUALITY: {quality.toUpperCase()}
         </button>
-        {(raceStatus === "racing" || raceStatus === "countdown") && (
+        {mode === "single" && sceneReady && (raceStatus === "racing" || raceStatus === "countdown") && (
           <button
             onClick={() => useGameStore.getState().setPaused(!isPaused)}
             className="px-4 py-1 rounded-full text-xs font-display font-bold"
@@ -408,7 +405,9 @@ export const GameCanvas = ({
         </div>
       )}
 
-      <TouchControls onPause={() => useGameStore.getState().setPaused(true)} />
+      {sceneReady && <TouchControls onPause={() => {
+        if (mode === "single") useGameStore.getState().setPaused(true);
+      }} />}
 
       <SpeedGauge
         speed={speedKmh}
@@ -422,7 +421,7 @@ export const GameCanvas = ({
       <PositionIndicator position={position} total={totalPlayers} className="top-6 left-6 mt-20" />
 
       <LapCounter
-        currentLap={currentLap}
+        currentLap={Math.min(currentLap, totalLaps)}
         totalLaps={totalLaps}
         checkpoint={checkpoint}
         totalCheckpoints={totalCheckpoints}

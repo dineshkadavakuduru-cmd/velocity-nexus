@@ -87,12 +87,12 @@ export const useGameLoop = (options: GameLoopOptions = { enabled: true }) => {
   return { subscribe, subscribeFixed, start, stop };
 };
 
-export const useRaceTimer = () => {
+export const useRaceTimer = (enabled: boolean) => {
   const raceTime = useGameStore((s) => s.raceTime);
   const raceStatus = useGameStore((s) => s.raceStatus);
   const setRaceTime = useGameStore((s) => s.setRaceTime);
 
-  const { subscribeFixed } = useGameLoop({ enabled: raceStatus === "racing" });
+  const { subscribeFixed } = useGameLoop({ enabled: enabled && raceStatus === "racing" });
   const startTimeRef = useRef<number>(0);
   const pausedTotalRef = useRef<number>(0);
   const pauseStartRef = useRef<number>(0);
@@ -131,14 +131,15 @@ export const useRaceTimer = () => {
   return raceTime;
 };
 
-export const useCountdown = (onCountdownComplete?: () => void) => {
+export const useCountdown = (enabled: boolean) => {
   const countdown = useGameStore((s) => s.countdown);
   const raceStatus = useGameStore((s) => s.raceStatus);
+  const isPaused = useGameStore((s) => s.isPaused);
   const setCountdown = useGameStore((s) => s.setCountdown);
   const setRaceStatus = useGameStore((s) => s.setRaceStatus);
 
   useEffect(() => {
-    if (raceStatus === "countdown") {
+    if (enabled && raceStatus === "countdown" && !isPaused) {
       if (countdown > 0) {
         const timer = setTimeout(() => {
           setCountdown(countdown - 1);
@@ -148,12 +149,11 @@ export const useCountdown = (onCountdownComplete?: () => void) => {
         const timer = setTimeout(() => {
           setRaceStatus("racing");
           setCountdown(-1);
-          onCountdownComplete?.();
         }, 1000);
         return () => clearTimeout(timer);
       }
     }
-  }, [raceStatus, countdown, setCountdown, setRaceStatus, onCountdownComplete]);
+  }, [raceStatus, countdown, isPaused, setCountdown, setRaceStatus, enabled]);
 
   return countdown;
 };
