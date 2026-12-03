@@ -176,10 +176,37 @@ async function main() {
   }
 
   // --- in-race movement synchronization ---
-  const raceStart = nextEvent<{ startTime: number }>(guest, "race_start", 10000);
+  const earlyStartError = nextEvent<string>(host, "error");
+  host.emit("start_race", { roomCode: created.roomCode });
+  const earlyStartMessage = await earlyStartError;
+  ok("host cannot start while a guest is unready", () => assert.match(earlyStartMessage, /Not all players are ready/));
+
+  let countdowns = 0;
+  const onCountdown = () => { countdowns++; };
+  guest.on("countdown", onCountdown);
+  const readySeen = waitForEvent<RoomUpdate>(
+    host, "room_update", (d) => d.players.every((p) => p.isReady),
+  );
   guest.emit("ready_state", { roomCode: created.roomCode, isReady: true });
-  await raceStart;
-  ok("countdown completes and race_start fires", () => assert.ok(true));
+  await readySeen;
+
+  const guestStartError = nextEvent<string>(guest, "error");
+  guest.emit("start_race", { roomCode: created.roomCode });
+  const guestStartMessage = await guestStartError;
+  ok("ready guest cannot request a start", () => assert.match(guestStartMessage, /Only the host/));
+  // The first countdown tick would arrive one second after an automatic start.
+  await new Promise((resolve) => setTimeout(resolve, 1250));
+  ok("guest Ready never starts the countdown", () => assert.equal(countdowns, 0));
+  guest.off("countdown", onCountdown);
+
+  const raceStart = nextEvent<{ startTime: number }>(guest, "race_start", 10000);
+  const hostRaceStart = nextEvent<{ startTime: number }>(host, "race_start", 10000);
+  host.emit("start_race", { roomCode: created.roomCode });
+  const [guestStart, hostStart] = await Promise.all([raceStart, hostRaceStart]);
+  ok("host starts everyone on the same countdown", () => {
+    assert.ok(hostStart.startTime > 0);
+    assert.equal(guestStart.startTime, hostStart.startTime);
+  });
 
   const syncedState = withTimeout(
     new Promise<{ players: Record<string, { position: { x: number } }> }>((resolve) => {

@@ -232,9 +232,6 @@ export const setupSocketServer = (io: Server) => {
       player.isReady = data?.isReady === true;
       room.players.set(socket.id, player);
       emitRoomUpdate(io, roomCode);
-      const allReady =
-        room.players.size >= 2 && Array.from(room.players.values()).every((p) => p.isReady);
-      if (allReady) startCountdown(io, room);
     });
 
     socket.on("start_race", (data: { roomCode?: unknown }) => {
@@ -246,7 +243,12 @@ export const setupSocketServer = (io: Server) => {
         socket.emit("error", "Only the host can start the race");
         return;
       }
-      const allReady = Array.from(room.players.values()).every((p) => p.isReady);
+      if (room.status !== "lobby") return;
+      if (room.players.size < 2) {
+        socket.emit("error", "At least two players are required");
+        return;
+      }
+      const allReady = Array.from(room.players.values()).every((p) => p.isReady && p.isConnected);
       if (!allReady) {
         socket.emit("error", "Not all players are ready");
         return;
