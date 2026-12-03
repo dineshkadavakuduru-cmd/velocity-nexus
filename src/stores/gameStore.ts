@@ -147,7 +147,9 @@ export const useGameStore = create<GameState>()(
 
         setSelectedTrack: (trackId) => set({ selectedTrackId: trackId }),
 
-        setPaused: (paused) => set({ isPaused: paused }),
+        setPaused: (paused) => set(paused
+          ? { isPaused: true, throttle: 0, steering: 0, brake: false, handbrake: false, nitro: false }
+          : { isPaused: false }),
 
         setMuted: (muted) => set({ isMuted: muted }),
 

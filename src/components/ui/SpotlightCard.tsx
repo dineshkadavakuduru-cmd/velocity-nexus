@@ -34,6 +34,7 @@ export const SpotlightCard = memo(({
   const [mouseY, setMouseY] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
+  const activate = onClick ?? onSelect;
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!cardRef.current) return;
@@ -49,7 +50,7 @@ export const SpotlightCard = memo(({
         relative
         rounded-2xl
         overflow-hidden
-        cursor-${onClick ? "pointer" : "default"}
+        ${activate && !disabled ? "cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary" : "cursor-default"}
         ${disabled ? "opacity-50" : ""}
         ${active ? "ring-2 ring-offset-2 ring-offset-black" : ""}
         ${className}
@@ -64,7 +65,18 @@ export const SpotlightCard = memo(({
       onMouseMove={handleMouseMove}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
-      onClick={disabled ? undefined : onClick ?? onSelect}
+      role={activate ? "button" : undefined}
+      aria-label={activate ? title : undefined}
+      aria-disabled={activate && disabled ? true : undefined}
+      tabIndex={activate && !disabled ? 0 : undefined}
+      onClick={disabled ? undefined : activate}
+      onKeyDown={(event) => {
+        if (!activate || disabled || event.target !== event.currentTarget || event.repeat) return;
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          activate();
+        }
+      }}
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 20 }}

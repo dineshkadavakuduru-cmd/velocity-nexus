@@ -1,18 +1,27 @@
-﻿import type { Metadata } from "next";
-import { Rajdhani, Orbitron } from "next/font/google";
+import type { Metadata } from "next";
+import localFont from "next/font/local";
 import "./globals.css";
 import { ReactNode } from "react";
 
-const rajdhani = Rajdhani({
-  variable: "--font-rajdhani",
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
+// Next ships these Latin Geist variable fonts with its dev tools.
+const geist = localFont({
+  src: "../../node_modules/next/dist/next-devtools/server/font/geist-latin.woff2",
+  variable: "--font-geist",
+  weight: "100 900",
 });
-
-const orbitron = Orbitron({
-  variable: "--font-orbitron",
-  subsets: ["latin"],
-  weight: ["400", "500", "700", "800", "900"],
+const geistMono = localFont({
+  src: "../../node_modules/next/dist/next-devtools/server/font/geist-mono-latin.woff2",
+  variable: "--font-geist-mono",
+  weight: "100 900",
+  preload: false,
+});
+const barlowCondensed = localFont({
+  src: [
+    { path: "../../node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-600-normal.woff2", weight: "600" },
+    { path: "../../node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-700-normal.woff2", weight: "700" },
+    { path: "../../node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-900-normal.woff2", weight: "900" },
+  ],
+  variable: "--font-barlow-condensed",
 });
 
 const SITE_URL = "https://gt-umber-alpha.vercel.app";
@@ -51,7 +60,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
         <link rel="icon" href="/vercel.svg" />
       </head>
       <body
-        className={`${rajdhani.variable} ${orbitron.variable} min-h-screen bg-background text-foreground font-sans antialiased overflow-x-hidden`}
+        className={`${geist.variable} ${geistMono.variable} ${barlowCondensed.variable} min-h-screen bg-background text-foreground font-sans antialiased overflow-x-hidden`}
       >
         {children}
       </body>

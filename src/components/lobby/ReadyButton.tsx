@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useCallback } from "react";
 import { motion } from "motion/react";
 import { GlassmorphicPanel, MagneticButton, NeonText } from "@/components/ui";
 import { useLobbyStore } from "@/stores/lobbyStore";
@@ -8,15 +8,9 @@ import { useMultiplayer } from "@/hooks/useMultiplayer";
 import { COLORS, TRACK_CONFIGS } from "@/lib/constants";
 
 export const ReadyButton = () => {
-  const { isHost, isReady, setReady, settings, players, roomCode } = useLobbyStore();
+  const { isHost, isReady, setReady, players, roomCode, isConnected } = useLobbyStore();
   const { startRace, setPlayerReady } = useMultiplayer();
-  const [allReady, setAllReady] = useState(false);
-
-  useEffect(() => {
-    if (players.length > 0) {
-      setAllReady(players.every((p) => p.isReady));
-    }
-  }, [players]);
+  const canStart = isConnected && players.length >= 2 && players.every((p) => p.isReady && p.isConnected);
 
   const handleStartRace = useCallback(() => {
     if (!isHost) return;
@@ -73,7 +67,7 @@ export const ReadyButton = () => {
           {isHost ? (
             <motion.div
               animate={{
-                boxShadow: allReady && players.length >= 2
+                boxShadow: canStart
                   ? `${COLORS.accent}60 0 0 20px, ${COLORS.primary}40 0 0 30px`
                   : `${COLORS.primary}20 0 0 10px`,
               }}
@@ -83,7 +77,7 @@ export const ReadyButton = () => {
                 variant="accent"
                 size="lg"
                 className="w-full font-display text-2xl tracking-widest"
-                disabled={!allReady || players.length < 2}
+                disabled={!canStart}
               >
                 START RACE
               </MagneticButton>

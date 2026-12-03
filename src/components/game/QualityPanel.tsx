@@ -54,10 +54,11 @@ export const QualityPanel = () => {
       <label className="flex items-center gap-2 cursor-pointer">
         <input
           type="checkbox"
-          checked={shadows}
+          checked={quality !== "Low" && shadows}
+          disabled={quality === "Low"}
           onChange={(e) => setShadows(e.target.checked)}
         />
-        <span>Shadows {shadows ? "on" : "off"}</span>
+        <span>{quality === "Low" ? "Shadows unavailable on Low" : "Shadows"}</span>
       </label>
       {PRESETS.includes(quality) && quality === "Ultra" && (
         <p className="mt-2 text-secondary">Ultra enables stats overlay for debugging.</p>

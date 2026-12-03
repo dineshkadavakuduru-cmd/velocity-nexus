@@ -2,6 +2,7 @@
 
 import { useRef, useEffect, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
+import { useGameStore } from "@/stores/gameStore";
 import { CAR_CONFIGS } from "@/lib/constants";
 import { TrackConfig } from "@/types";
 import * as THREE from "three";
@@ -122,7 +123,7 @@ export const AIVehicle = ({
   };
 
   useFrame((_, delta) => {
-    if (!groupRef.current) return;
+    if (!groupRef.current || useGameStore.getState().isPaused) return;
 
     const input = getInput();
 
@@ -149,7 +150,7 @@ export const AIVehicle = ({
   });
 
   return (
-    <group ref={groupRef} position={initialPosition}>
+    <group name="ai-vehicle" ref={groupRef} position={initialPosition}>
       <mesh castShadow receiveShadow position={[0, -0.3, 0]}>
         <boxGeometry args={[3.8, 0.65, 1.75]} />
         <meshStandardMaterial color={carConfig.color} metalness={0.72} roughness={0.22} />

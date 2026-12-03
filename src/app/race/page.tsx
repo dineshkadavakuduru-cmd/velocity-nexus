@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useState, Suspense } from "react";
 import dynamic from "next/dynamic";
@@ -21,10 +21,19 @@ function RaceContent() {
   const mode = searchParams?.get("mode") === "multiplayer" ? "multiplayer" : "single";
   const quality = searchParams?.get("quality") as QualityPreset | null;
 
-  return <RaceSession key={mode} mode={mode} quality={quality} />;
+  const previewHosts = process.env.NEXT_PUBLIC_VN_PREVIEW_HOSTS?.split(",") ?? [];
+  const debug = process.env.NODE_ENV === "development" ||
+    (typeof window !== "undefined" && searchParams?.get("debug") === "1" &&
+      previewHosts.includes(window.location.host));
+
+  return <RaceSession key={mode} mode={mode} quality={quality} debug={debug} />;
 }
 
-function RaceSession({ mode, quality }: { mode: "single" | "multiplayer"; quality: QualityPreset | null }) {
+function RaceSession({ mode, quality, debug }: {
+  mode: "single" | "multiplayer";
+  quality: QualityPreset | null;
+  debug: boolean;
+}) {
   const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
@@ -43,7 +52,7 @@ function RaceSession({ mode, quality }: { mode: "single" | "multiplayer"; qualit
     return <LoadingScreen progress={30} label="Preparing the track" />;
   }
 
-  return <DynamicGameCanvas mode={mode} />;
+  return <DynamicGameCanvas mode={mode} debug={debug} />;
 }
 
 const RacePage = () => {

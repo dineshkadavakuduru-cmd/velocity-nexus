@@ -15,9 +15,11 @@
     "sounds:generate": "node scripts/generate-sounds.cjs",
     "server:dev": "cd server && npx tsx watch src/index.ts",
     "server:build": "cd server && npm run build",
-    "server:start": "cd server && npm start"
+    "server:start": "cd server && npm start",
+    "test:browser": "npm run server:build && playwright test"
   },
   "dependencies": {
+    "@fontsource/barlow-condensed": "^5.3.0",
     "@react-three/cannon": "^6.6.0",
     "@react-three/drei": "^10.7.8",
     "@react-three/fiber": "^9.7.0",
@@ -35,6 +37,7 @@
     "zustand": "^5.0.15"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@tailwindcss/postcss": "^4",
     "@types/animejs": "^3.1.13",
     "@types/howler": "^2.2.13",

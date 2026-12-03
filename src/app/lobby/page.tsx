@@ -1,7 +1,7 @@
 ﻿"use client";
 
-import { useState, useCallback, useEffect, useSyncExternalStore } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useCallback, useEffect, useSyncExternalStore, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
 import { NeonText, GlassmorphicPanel, SparklesBackground, LatencyIndicator } from "@/components/ui";
 import { RoomCreator, PlayerList, ChatBox, ReadyButton } from "@/components/lobby";
@@ -10,13 +10,13 @@ import { useLobbyStore } from "@/stores/lobbyStore";
 import { useMultiplayer } from "@/hooks/useMultiplayer";
 import { getConnectionState, onConnectionStateChange, retryConnection } from "@/lib/socket";
 
-const LobbyPage = () => {
-  const [mode, setMode] = useState<"create" | "join">("create");
+const Lobby = ({ inviteCode }: { inviteCode: string }) => {
+  const [mode, setMode] = useState<"create" | "join">(inviteCode ? "join" : "create");
   const { roomCode, settings, isLoading, error: lobbyError } = useLobbyStore();
   const { createRoom, joinRoom, leaveRoom, raceStatus } = useMultiplayer(true);
   const router = useRouter();
   const [playerName, setPlayerName] = useState("Racer");
-  const [joinCode, setJoinCode] = useState("");
+  const [joinCode, setJoinCode] = useState(inviteCode);
   const connectionState = useSyncExternalStore(onConnectionStateChange, getConnectionState, () => "CONNECTING");
 
   const handleCreateRoom = useCallback(() => {
@@ -101,11 +101,9 @@ const LobbyPage = () => {
             </div>
             {connectionState !== "CONNECTED" && (
               <div className="mt-3 flex flex-wrap items-center justify-center gap-3 text-sm">
-                {(connectionState === "SERVER_OFFLINE" || connectionState === "DISCONNECTED") && (
-                  <button onClick={retryConnection} className="underline underline-offset-4 text-secondary hover:text-foreground">
-                    Retry
-                  </button>
-                )}
+                <button onClick={retryConnection} className="underline underline-offset-4 text-secondary hover:text-foreground">
+                  Retry
+                </button>
                 <a href="/race?mode=single" className="underline underline-offset-4 text-secondary hover:text-foreground">
                   Play single-player instead
                 </a>
@@ -321,6 +319,19 @@ const LobbyPage = () => {
   );
 };
 
-export default LobbyPage;
+function LobbyInvite() {
+  const searchParams = useSearchParams();
+  const code = searchParams.get("code")?.trim().toUpperCase() ?? "";
+  const inviteCode = /^[A-Z2-9]{6}$/.test(code) ? code : "";
+  return <Lobby key={inviteCode} inviteCode={inviteCode} />;
+}
+
+export default function LobbyPage() {
+  return (
+    <Suspense fallback={<p className="p-6" role="status">Loading multiplayer lobby...</p>}>
+      <LobbyInvite />
+    </Suspense>
+  );
+}
 
 

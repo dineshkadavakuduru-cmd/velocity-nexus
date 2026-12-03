@@ -4,10 +4,9 @@ import { useRef, useEffect, useMemo, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useBox } from "@react-three/cannon";
 import { useGameStore } from "@/stores/gameStore";
-import { useVehicleControls } from "@/hooks/useVehicleControls";
+import { clearDrivingInput, getInputState, initControls } from "@/lib/controls";
 import { CAR_CONFIGS } from "@/lib/constants";
 import { useParticles } from "@/hooks/useParticles";
-import { touchInput, resetTouchInput } from "@/lib/touch";
 import { getEngineRpm, getOptimalGear } from "@/lib/physics";
 import { updateEngineSound } from "@/lib/audio";
 import { VehicleConfig, Vector3 } from "@/types";
@@ -40,7 +39,6 @@ export const Vehicle = ({
   objectRef,
   onPhysicsReady,
 }: VehicleProps) => {
-  const controls = useVehicleControls();
   const particles = useParticles();
 
   const carConfig = useMemo(() => CAR_CONFIGS.find((c) => c.id === carId) || CAR_CONFIGS[0], [carId]);
@@ -58,32 +56,15 @@ export const Vehicle = ({
 
   const [visibleGear, setVisibleGear] = useState(1);
   const velocityRef = useRef<[number, number, number]>([0, 0, 0]);
-  const directKeysRef = useRef<Record<string, boolean>>({});
-
   useEffect(() => {
-    if (!isLocal || typeof window === "undefined") return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "ShiftLeft", "ShiftRight"].includes(event.code)) {
-        event.preventDefault();
-      }
-      directKeysRef.current[event.code] = true;
-    };
-    const handleKeyUp = (event: KeyboardEvent) => {
-      directKeysRef.current[event.code] = false;
-    };
-    const clearDirect = () => {
-      directKeysRef.current = {};
-      resetTouchInput();
-    };
-    window.addEventListener("keydown", handleKeyDown, { passive: false });
-    window.addEventListener("keyup", handleKeyUp);
-    window.addEventListener("blur", clearDirect);
-    document.addEventListener("visibilitychange", clearDirect);
+    if (!isLocal) return;
+    const detach = initControls(() => useGameStore.getState().isPaused);
+    const unsubscribe = useGameStore.subscribe((state, previous) => {
+      if (state.isPaused !== previous.isPaused) clearDrivingInput();
+    });
     return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("keyup", handleKeyUp);
-      window.removeEventListener("blur", clearDirect);
-      document.removeEventListener("visibilitychange", clearDirect);
+      unsubscribe();
+      detach();
     };
   }, [isLocal]);
 
@@ -153,19 +134,13 @@ export const Vehicle = ({
       visibleGearRef.current = optimalGear;
     }
 
-    const keys = directKeysRef.current;
-    const directThrottle = keys.ArrowUp || touchInput.forward ? 1 : 0;
-    const directSteering =
-      Number(Boolean(keys.ArrowLeft) || touchInput.left) -
-      Number(Boolean(keys.ArrowRight) || touchInput.right);
-    const directBrake = Boolean(keys.ArrowDown) || touchInput.backward;
-    const directHandbrake = Boolean(keys.Space) || touchInput.handbrake;
-    const directNitro = Boolean(keys.ShiftLeft || keys.ShiftRight) || touchInput.nitro;
-    const steeringInput = directSteering || controls.steering;
-    const throttleInput = Math.max(directThrottle, controls.throttle);
-    const brakeInput = directBrake || controls.brake;
-    const handbrakeInput = directHandbrake || controls.handbrake;
-    const nitroInput = directNitro || controls.nitro;
+    const {
+      steering: steeringInput,
+      throttle: throttleInput,
+      brake: brakeInput,
+      handbrake: handbrakeInput,
+      nitro: nitroInput,
+    } = getInputState();
 
     const maxSteer = THREE.MathUtils.degToRad(35);
     const speedSensitiveSteer = maxSteer * (1 - Math.min(speedKmh / carConfig.topSpeed, 0.7));

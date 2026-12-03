@@ -26,6 +26,18 @@ real-time multiplayer rooms over Socket.IO.
 | Camera     | C                |
 | Pause      | Escape           |
 
+## Lobby invites
+
+Share /lobby?code=XXXXXX to open the Join screen with the room code filled in. Guests select Ready. The host can start once all players are connected and ready. If the socket connection drops, Retry immediately requests a new connection.
+
+## Preview telemetry and fonts
+
+Use /race?debug=1 on the Vercel Preview deployment URL or branch URL to inspect window.__vn. The build takes those hostnames from Vercel's system environment variables only for a Preview build. Local development also exposes the telemetry. Production builds and production aliases have telemetry disabled.
+
+Fonts are served by the application. The layout reads Geist Sans and Geist Mono from the pinned Next.js package and Barlow Condensed from @fontsource/barlow-condensed. An installed checkout can run npm run build offline without any external font service.
+
+Browser regressions run with npm run test:browser after npx playwright install chromium. Set VN_TEST_BROWSER=msedge to use installed Microsoft Edge. Set VN_TEST_URL to use an already running web server instead of launching the local pair.
+
 ## Quickstart
 
 ```powershell

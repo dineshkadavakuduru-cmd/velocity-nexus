@@ -32,9 +32,9 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --font-sans: var(--font-rajdhani, "Rajdhani"), system-ui, sans-serif;
-  --font-mono: var(--font-rajdhani, "Rajdhani"), system-ui, monospace;
-  --font-display: var(--font-orbitron, "Orbitron"), monospace;
+  --font-sans: var(--font-geist), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), monospace;
+  --font-display: var(--font-barlow-condensed), system-ui, sans-serif;
 }
 
 @layer base {

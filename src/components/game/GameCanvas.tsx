@@ -37,6 +37,7 @@ const GameScene = ({
   shadowsEnabled,
   bloomEnabled,
   postEnabled,
+  debug,
   onPhysicsReady,
 }: {
   mode: "single" | "multiplayer";
@@ -44,9 +45,10 @@ const GameScene = ({
   shadowsEnabled: boolean;
   bloomEnabled: boolean;
   postEnabled: boolean;
+  debug: boolean;
   onPhysicsReady: () => void;
 }) => {
-  const { gl } = useThree();
+  const { gl, scene } = useThree();
   const vehicleRef = useRef<THREE.Object3D | null>(null);
   const { localPlayerId, selectedCarId, selectedTrackId, cameraMode, isPaused, players, speedKmh } = useGameStore();
   const roomSettings = useLobbyStore((s) => s.settings);
@@ -78,13 +80,11 @@ const GameScene = ({
   }, [mode]);
 
   useEffect(() => {
-    gl.shadowMap.enabled = shadowsEnabled && quality !== "Low";
-    gl.shadowMap.type = THREE.PCFShadowMap;
     gl.toneMapping = THREE.ACESFilmicToneMapping;
-  }, [gl, shadowsEnabled, quality]);
+  }, [gl]);
 
   useEffect(() => {
-    if (process.env.NODE_ENV !== "development") return;
+    if (!debug) return;
 
     const telemetry = {
       get speed() { return useGameStore.getState().speedKmh; },
@@ -103,13 +103,16 @@ const GameScene = ({
       get raceStatus() { return useGameStore.getState().raceStatus; },
       get raceTime() { return useGameStore.getState().raceTime; },
       get position() { return vehicleRef.current?.position.toArray() ?? null; },
+      get aiPositions() {
+        return scene.getObjectsByProperty("name", "ai-vehicle").map((vehicle) => vehicle.position.toArray());
+      },
     };
     const auditWindow = window as Window & { __vn?: typeof telemetry };
     auditWindow.__vn = telemetry;
     return () => {
       if (auditWindow.__vn === telemetry) delete auditWindow.__vn;
     };
-  }, [gl, postEnabled, quality]);
+  }, [debug, gl, postEnabled, quality, scene]);
 
   const handlePhysicsReady = useCallback(() => {
     const game = useGameStore.getState();
@@ -186,11 +189,13 @@ const GameScene = ({
 export interface GameCanvasProps {
   mode?: "single" | "multiplayer";
   quality?: QualityPreset;
+  debug?: boolean;
 }
 
 export const GameCanvas = ({
   mode = "single",
   quality: qualityProp = "High",
+  debug = false,
 }: GameCanvasProps) => {
   const speedKmh = useGameStore((s) => s.speedKmh);
   const rpm = useGameStore((s) => s.rpm);
@@ -260,6 +265,7 @@ export const GameCanvas = ({
   // Camera: C cycles chase -> cockpit -> cinematic. Pause: Escape toggles.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.repeat) return;
       if (e.code === "KeyC") {
         const gs = useGameStore.getState();
         const order = ["chase", "cockpit", "cinematic"] as const;
@@ -366,14 +372,7 @@ export const GameCanvas = ({
         camera={{ position: [0, 5, 15], fov: 70 }}
         dpr={dpr}
         gl={{ antialias: quality === "High" || quality === "Ultra", preserveDrawingBuffer: true, powerPreference: "high-performance" }}
-        onCreated={(state) => {
-          try {
-            state.gl.shadowMap.enabled = shadowsEnabled && quality !== "Low";
-            state.gl.shadowMap.type = THREE.PCFShadowMap;
-          } catch (err) {
-            setGlError(err instanceof Error ? err.message : "Failed to initialize WebGL.");
-          }
-        }}
+        shadows={shadowsEnabled && quality !== "Low" ? "percentage" : false}
         onError={(err) => setGlError(err instanceof Error ? err.message : String(err))}
       >
         <Suspense fallback={null}>
@@ -383,6 +382,7 @@ export const GameCanvas = ({
             shadowsEnabled={shadowsEnabled}
             bloomEnabled={bloomEnabled}
             postEnabled={postEnabled}
+            debug={debug}
             onPhysicsReady={markSceneReady}
           />
         </Suspense>
