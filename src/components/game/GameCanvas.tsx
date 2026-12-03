@@ -83,6 +83,34 @@ const GameScene = ({
     gl.toneMapping = THREE.ACESFilmicToneMapping;
   }, [gl, shadowsEnabled, quality]);
 
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "development") return;
+
+    const telemetry = {
+      get speed() { return useGameStore.getState().speedKmh; },
+      get steer() { return useGameStore.getState().steering; },
+      get throttle() { return useGameStore.getState().throttle; },
+      get brake() { return useGameStore.getState().brake; },
+      get handbrake() { return useGameStore.getState().handbrake; },
+      get nitro() { return useGameStore.getState().nitro; },
+      get nitroLevel() { return useGameStore.getState().nitroLevel; },
+      get cameraMode() { return useGameStore.getState().cameraMode; },
+      get paused() { return useGameStore.getState().isPaused; },
+      get quality() { return quality; },
+      get dpr() { return gl.getPixelRatio(); },
+      get shadows() { return gl.shadowMap.enabled; },
+      get postProcessing() { return postEnabled && quality !== "Low"; },
+      get raceStatus() { return useGameStore.getState().raceStatus; },
+      get raceTime() { return useGameStore.getState().raceTime; },
+      get position() { return vehicleRef.current?.position.toArray() ?? null; },
+    };
+    const auditWindow = window as Window & { __vn?: typeof telemetry };
+    auditWindow.__vn = telemetry;
+    return () => {
+      if (auditWindow.__vn === telemetry) delete auditWindow.__vn;
+    };
+  }, [gl, postEnabled, quality]);
+
   const handlePhysicsReady = useCallback(() => {
     const game = useGameStore.getState();
     game.setTotalLaps(laps);
