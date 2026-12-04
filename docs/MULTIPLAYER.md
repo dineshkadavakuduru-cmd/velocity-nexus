@@ -9,7 +9,7 @@ Room AI is deterministic and server simulated. The course pace profile, start ti
 ## Local test scope
 
 - The three-context protocol test uses browser Socket.IO clients with spline-generated position packets. It checks join by code, duplicate-name handling, chat sanitization and rate limit, host start, ignored client-supplied lap numbers, ordered finish, identical results, same-room rematch, and host migration while the next race keeps ticking.
-- A separate two-player application test uses the visible lobby, invite link and race screens. It checks each browser can see the other browser's keyboard-driven car move. The interpolation smoke test checks the 120 ms sampling delay and the 60 ms prediction cap.
+- The standard two-player application test covers the visible lobby, invite, host-only start and race screens. The opt-in `two rendered clients` test adds bidirectional keyboard movement. The two-view run was inconclusive under software WebGL. Run it on a machine with a GPU by setting `VN_RENDERED_MOVEMENT=1` and running `npx playwright test tests/browser/multiplayer.spec.ts -g 'two rendered clients'`. The interpolation smoke test checks the 120 ms sampling delay and the 60 ms prediction cap.
 - Render WAN jitter, full-race results through the deployed UI, and the new host's finish/rematch after a live disconnect are manual checks.
 
 ## Live Render checks

@@ -132,7 +132,7 @@ export const useMultiplayer = (enabled = false) => {
       });
       data.players.forEach((p) => {
         setPlayerStateSnapshot(p.id, p);
-        if (!gs.players[p.id]) gs.addPlayer(p);
+        if (gs.raceStatus === "lobby" || !gs.players[p.id]) gs.addPlayer(p);
       });
     });
 

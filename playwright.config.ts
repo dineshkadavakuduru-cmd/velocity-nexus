@@ -12,7 +12,7 @@ export default defineConfig({
     viewport: { width: 1024, height: 768 },
     channel: process.env.VN_TEST_BROWSER,
     launchOptions: {
-      args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"],
+      args: process.env.VN_RENDERED_MOVEMENT === "1" ? [] : ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"],
     },
   },
   webServer: process.env.VN_TEST_URL ? undefined : [

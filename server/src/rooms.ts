@@ -259,6 +259,7 @@ export const startCountdown = (io: Server, room: Room) => {
     player.lastUpdateAt=room.raceStartTime;
     player.travelCredit=6;
   });
+  io.to(room.roomCode).emit("room_update", {players:roomRoster(room),settings:room.settings,roomCode:room.roomCode,hostId:room.hostId});
   const notify=()=>io.to(room.roomCode).emit("countdown",{
     count:Math.max(0,Math.ceil((room.raceStartTime-Date.now())/1000)), startsAt:room.raceStartTime, serverTime:Date.now(),
   });

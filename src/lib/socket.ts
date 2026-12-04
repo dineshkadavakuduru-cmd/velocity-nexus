@@ -161,7 +161,7 @@ export const initSocket = (): Socket | null => {
   }
   if (!socket) {
     socket = io(socketUrl, {
-      transports: ["polling", "websocket"],
+      transports: ["websocket", "polling"],
       tryAllTransports: true,
       reconnection: true,
       reconnectionAttempts: Infinity,

@@ -67,7 +67,8 @@ const GameScene = ({
   const conditions = mode === "multiplayer" ? roomSettings : raceConditions?.trackId === trackId ? raceConditions : trackConfig;
   const { weather, timeOfDay } = conditions;
   const carId = mode === "multiplayer" ? roomSettings.carId : selectedCarId;
-  const remotePlayers = Object.values(players ?? {}).filter((player) => player.id && player.id !== localPlayerId);
+  const roster = Object.fromEntries(roomPlayers.map(player=>[player.id,player]));
+  const remotePlayers = Object.values({...roster,...players}).filter(player=>player.id && player.id!==localPlayerId);
   const lane = mode === "multiplayer" ? Math.max(0, roomPlayers.findIndex(player => player.id === localPlayerId)) : 0;
   const grid = gridPosition(trackConfig.course,lane);
   const spawn: [number,number,number] = [grid.x,grid.y,grid.z];
@@ -158,7 +159,11 @@ const GameScene = ({
       get pilotMax() { return {...pilotMax.current}; },
       get localId() { return useGameStore.getState().localPlayerId; },
       get opponents() {
-        return Object.fromEntries(scene.children.filter(child=>child.name.startsWith("opponent:")).map(child=>[child.name.slice(9),child.position.toArray()]));
+        const positions:Record<string,number[]> = {};
+        scene.traverse(child=>{
+          if(child.name.startsWith("opponent:"))positions[child.name.slice(9)]=child.position.toArray();
+        });
+        return positions;
       },
       get pose() { return vehicleRef.current?.quaternion.toArray() ?? null; },
       get roadWidth() {return trackConfig.course.width;},

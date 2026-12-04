@@ -1,6 +1,9 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "@playwright/test";
 
-test("invite prefills Join and only the host starts the ready room", async ({ page, browser, baseURL }) => {
+async function verifyRoom(
+  { page, browser, baseURL }: { page: Page; browser: Browser; baseURL?: string },
+  movement: boolean,
+) {
   test.setTimeout(180_000);
   await page.setViewportSize({width:440,height:340});
   await page.addInitScript(() => localStorage.setItem("velocity-nexus-settings", JSON.stringify({state:{quality:"Low"},version:0})));
@@ -35,37 +38,48 @@ test("invite prefills Join and only the host starts the ready room", async ({ pa
     await Promise.all([page, guest].map(driver =>
       expect(driver.getByRole("img", { name: /course map$/i })).toBeVisible({ timeout: 60_000 })
     ));
-    const localId = (driver: typeof page) => driver.evaluate(() =>
-      (window as Window & {__vn?: {localId:string}}).__vn?.localId);
-    const remote = (driver: typeof page, id: string) => driver.evaluate(id =>
-      (window as Window & {__vn?: {opponents:Record<string,number[]>}}).__vn?.opponents[id], id);
-    const hostId = (await localId(page))!;
-    const guestId = (await localId(guest))!;
-    for (const [driver, spectator, id] of [[page,guest,hostId],[guest,page,guestId]] as const) {
-      await expect.poll(async()=>Boolean(await remote(spectator,id)),{timeout:20_000}).toBe(true);
-      const before = (await remote(spectator,id))!;
-      const localPose = () => driver.evaluate(() =>
-        (window as Window & {__vn?: {position:number[]}}).__vn?.position);
-      await driver.bringToFront();
-      const localBefore = (await localPose())!;
-      await driver.keyboard.down("ArrowUp");
-      try {
-        await expect.poll(async()=>{
-          const now=await localPose();
-          return now ? Math.hypot(now[0]-localBefore[0],now[2]-localBefore[2]) : 0;
-        },{timeout:35_000}).toBeGreaterThan(2);
-      } finally { await driver.keyboard.up("ArrowUp"); }
+    if (movement) {
+      const localId = (driver: typeof page) => driver.evaluate(() =>
+        (window as Window & {__vn?: {localId:string}}).__vn?.localId);
+      const remote = (driver: typeof page, id: string) => driver.evaluate(id =>
+        (window as Window & {__vn?: {opponents:Record<string,number[]>}}).__vn?.opponents[id], id);
+      await expect.poll(async()=>Boolean(await localId(page)) && Boolean(await localId(guest)),{timeout:20_000}).toBe(true);
+      const hostId = (await localId(page))!;
+      const guestId = (await localId(guest))!;
+      for (const [driver, spectator, id] of [[page,guest,hostId],[guest,page,guestId]] as const) {
+        await spectator.bringToFront();
+        await expect.poll(async()=>Boolean(await remote(spectator,id)),{timeout:20_000}).toBe(true);
+        const before = (await remote(spectator,id))!;
+        const localPose = () => driver.evaluate(() =>
+          (window as Window & {__vn?: {position:number[]}}).__vn?.position);
+        await driver.bringToFront();
+        const localBefore = (await localPose())!;
+        await driver.keyboard.down("ArrowUp");
+        try {
+          await expect.poll(async()=>{
+            const now=await localPose();
+            return now ? Math.hypot(now[0]-localBefore[0],now[2]-localBefore[2]) : 0;
+          },{timeout:35_000}).toBeGreaterThan(2);
+        } finally { await driver.keyboard.up("ArrowUp"); }
 
-      // Software WebGL can heavily throttle the background tab's canvas.
-      await spectator.bringToFront();
-      await expect.poll(async()=>{
-        const now=await remote(spectator,id);
-        return now ? Math.hypot(now[0]-before[0],now[2]-before[2]) : 0;
-      },{timeout:22_000}).toBeGreaterThan(.5);
+        // Software WebGL can heavily throttle the background tab's canvas.
+        await spectator.bringToFront();
+        await expect.poll(async()=>{
+          const now=await remote(spectator,id);
+          return now ? Math.hypot(now[0]-before[0],now[2]-before[2]) : 0;
+        },{timeout:22_000}).toBeGreaterThan(.5);
+      }
     }
   } finally {
     await guestContext.close();
   }
+}
+
+test("invite prefills Join and only the host starts the ready room", ({ page, browser, baseURL }) => verifyRoom({ page, browser, baseURL }, false));
+
+test("two rendered clients see each other's keyboard movement", async ({ page, browser, baseURL }) => {
+  test.skip(process.env.VN_RENDERED_MOVEMENT !== "1", "Requires two active WebGL views");
+  await verifyRoom({ page, browser, baseURL }, true);
 });
 
 test("manual Retry connects after a transport outage and lets the user create a room", async ({ page }) => {
