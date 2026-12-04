@@ -3,7 +3,7 @@
 import { Suspense, useRef, useEffect, useCallback, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Physics } from "@react-three/cannon";
-import { Stats } from "@react-three/drei";
+import { PerformanceMonitor, Stats } from "@react-three/drei";
 import * as THREE from "three";
 
 import { Vehicle, Track, CameraController, PostProcessing, OpponentVehicle, AIVehicle, ParticleEffects, WeatherSystem, TrailEffect, QualityPanel } from "@/components/game";
@@ -11,7 +11,9 @@ import { useSettingsStore } from "@/stores/settingsStore";
 import { isWebGLAvailable, WEBGL_FALLBACK_MESSAGE } from "@/lib/webgl";
 import LoadingScreen from "@/components/screens/LoadingScreen";
 import { ActionLink, Button, Modal, Panel, Toast } from "@/components/ui/Primitives";
+import { CircuitEnvironment } from "./CircuitEnvironment";
 import { RaceHud } from "./RaceHud";
+import { gridPosition } from "@/lib/track-definitions";
 import { readBest, saveBest } from "@/lib/course";
 import { useGameStore } from "@/stores/gameStore";
 import { useLobbyStore } from "@/stores/lobbyStore";
@@ -40,7 +42,21 @@ const GameScene = ({
 }) => {
   const { gl, scene } = useThree();
   const vehicleRef = useRef<THREE.Object3D | null>(null);
-  const { localPlayerId, selectedCarId, selectedTrackId, cameraMode, isPaused, players, raceConditions } = useGameStore();
+  const sun = useRef<THREE.DirectionalLight>(null);
+  useFrame(() => {
+    const position = vehicleRef.current?.position;
+    if (!position || !sun.current) return;
+    sun.current.position.set(position.x + 20, 34, position.z - 15);
+    sun.current.target.position.set(position.x, 0, position.z);
+    sun.current.target.updateMatrixWorld();
+  });
+  const localPlayerId=useGameStore(s=>s.localPlayerId);
+  const selectedCarId=useGameStore(s=>s.selectedCarId);
+  const selectedTrackId=useGameStore(s=>s.selectedTrackId);
+  const cameraMode=useGameStore(s=>s.cameraMode);
+  const isPaused=useGameStore(s=>s.isPaused);
+  const raceConditions=useGameStore(s=>s.raceConditions);
+  const players=useGameStore(s=>mode==="multiplayer"?s.players:null);
   const roomSettings = useLobbyStore((s) => s.settings);
   const roomPlayers = useLobbyStore((s) => s.players);
   const trackId = mode === "multiplayer" ? roomSettings.trackId : selectedTrackId;
@@ -49,13 +65,14 @@ const GameScene = ({
   const conditions = mode === "multiplayer" ? roomSettings : raceConditions?.trackId === trackId ? raceConditions : trackConfig;
   const { weather, timeOfDay } = conditions;
   const carId = mode === "multiplayer" ? roomSettings.carId : selectedCarId;
-  const remotePlayers = Object.values(players).filter((player) => player.id && player.id !== localPlayerId);
-  const start = trackConfig.checkpoints[0];
-  const next = trackConfig.checkpoints[1];
-  const heading = Math.atan2(start.x - next.x, start.z - next.z);
-  const lane = mode === "multiplayer" ? Math.max(0, roomPlayers.findIndex((player) => player.id === localPlayerId)) : 0;
-  const spawn: [number, number, number] = [start.x + 5 + 5 * (lane % 4), 0.95, start.z + Math.floor(lane / 4) * 3];
-
+  const remotePlayers = Object.values(players ?? {}).filter((player) => player.id && player.id !== localPlayerId);
+  const lane = mode === "multiplayer" ? Math.max(0, roomPlayers.findIndex(player => player.id === localPlayerId)) : 0;
+  const grid = gridPosition(trackConfig.course,lane);
+  const spawn: [number,number,number] = [grid.x,grid.y,grid.z];
+  const pilot = process.env.NODE_ENV === "development" && debug && mode === "single" && typeof window !== "undefined" && new URLSearchParams(location.search).has("pilot");
+  const checkpointLog = useRef<number[]>([]);
+  const frameTimes = useRef<number[]>([]);
+  useFrame((_,dt)=>{ if(debug){frameTimes.current.push(dt);if(frameTimes.current.length>240) frameTimes.current.shift();} });
   function soloRank(cleared: number, position: THREE.Vector3) {
     const nextGate = trackConfig.checkpoints[cleared % trackConfig.checkpoints.length];
     const distanceToNext = (point: THREE.Vector3) => Math.hypot(point.x - nextGate.x, point.z - nextGate.z);
@@ -82,11 +99,12 @@ const GameScene = ({
     if (state.raceStatus !== "racing" || state.isPaused || state.currentLap > state.totalLaps) return;
     if (index !== state.checkpoint % state.totalCheckpoints) return;
 
+    if(debug) checkpointLog.current.push(index);
     const crossedFinish = index === 0 && state.checkpoint === state.totalCheckpoints;
     const lap = state.currentLap + Number(crossedFinish);
     const previousBest = readBest(trackId, weather, timeOfDay);
     state.recordTiming(index, previousBest);
-    if (crossedFinish && state.lapStartedAt !== null) {
+    if (!pilot && crossedFinish && state.lapStartedAt !== null) {
       saveBest(trackId, weather, timeOfDay, state.raceTime - state.lapStartedAt);
     }
     if (lap > state.totalLaps && mode === "single") {
@@ -95,7 +113,7 @@ const GameScene = ({
       return;
     }
     state.setLapData(lap, index + 1, state.totalCheckpoints);
-  }, [mode, trackId, weather, timeOfDay]);
+  }, [debug, mode, pilot, trackId, weather, timeOfDay]);
 
   useEffect(() => {
     gl.toneMapping = THREE.ACESFilmicToneMapping;
@@ -123,6 +141,11 @@ const GameScene = ({
       get weather() { return weather; },
       get timeOfDay() { return timeOfDay; },
       get position() { return vehicleRef.current?.position.toArray() ?? null; },
+      get circuit() { return trackId; },
+      get passedGates() { return [...checkpointLog.current]; },
+      get lapTimes() { return useGameStore.getState().lapTimes.slice(); },
+      get aiGates() { return scene.getObjectsByProperty("name","ai-vehicle").map(vehicle => vehicle.userData.checkpointsPassed ?? 0); },
+      get fps() { const frames=frameTimes.current; return frames.length / frames.reduce((sum,dt)=>sum+dt,0); },
       get aiPositions() {
         return scene.getObjectsByProperty("name", "ai-vehicle").map((vehicle) => vehicle.position.toArray());
       },
@@ -132,7 +155,7 @@ const GameScene = ({
     return () => {
       if (auditWindow.__vn === telemetry) delete auditWindow.__vn;
     };
-  }, [debug, gl, postEnabled, quality, scene, weather, timeOfDay]);
+  }, [debug, gl, postEnabled, quality, scene, weather, timeOfDay, trackId]);
 
   const handlePhysicsReady = useCallback(() => {
     const game = useGameStore.getState();
@@ -144,30 +167,33 @@ const GameScene = ({
     }
     onPhysicsReady();
   }, [mode, onPhysicsReady, laps, trackConfig.checkpoints.length]);
+  useEffect(() => { if(pilot) handlePhysicsReady(); }, [pilot,handlePhysicsReady]);
 
   return (
     <>
-      <WeatherSystem weather={weather} timeOfDay={timeOfDay} />
+      <WeatherSystem weather={weather} timeOfDay={timeOfDay} anchor={vehicleRef} />
+      <CircuitEnvironment track={trackConfig} time={timeOfDay} wet={weather==="rain" || weather==="storm"} />
 
-      <ambientLight intensity={timeOfDay === "night" ? 0.2 : 0.5} />
-      <directionalLight
-        position={[10, 20, 10]}
-        intensity={timeOfDay === "night" ? 0.8 : 1.5}
+      <ambientLight intensity={timeOfDay === "night" ? .85 : 1.1} />
+      <directionalLight ref={sun}
+        position={[grid.x+20,34,grid.z-15]}
+        intensity={timeOfDay === "night" ? 1.8 : 2.6}
         castShadow={shadowsEnabled && quality !== "Low"}
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={quality==="Ultra"?[2048,2048]:[512,512]}
+        shadow-camera-left={-25} shadow-camera-right={25} shadow-camera-top={25} shadow-camera-bottom={-25}
       />
 
-      <Physics isPaused={isPaused}>
-         <Track trackId={trackConfig.id} timeOfDay={timeOfDay} playerRef={vehicleRef} onCheckpoint={onCheckpoint} />
+      <Physics isPaused={isPaused} broadphase="SAP">
+         <Track trackId={trackConfig.id} timeOfDay={timeOfDay} wet={weather==="rain" || weather==="storm"} playerRef={vehicleRef} onCheckpoint={onCheckpoint} />
 
-        {(mode === "single" || (localPlayerId && roomPlayers.length > 0)) && (
+        {pilot ? <AIVehicle track={trackConfig} slot={0} carId={carId} objectRef={vehicleRef} /> : (mode === "single" || (localPlayerId && roomPlayers.length > 0)) && (
           <Vehicle
             carId={carId}
             isLocal
             playerId={localPlayerId}
             objectRef={vehicleRef}
             position={spawn}
-            rotation={[0, heading, 0]}
+            rotation={[0, grid.heading, 0]}
             onPhysicsReady={handlePhysicsReady}
           />
         )}
@@ -178,8 +204,8 @@ const GameScene = ({
                 key={`ai-${i}`}
                 carId={CAR_CONFIGS[i % CAR_CONFIGS.length].id}
                 track={trackConfig}
-                initialPosition={[-10 + i * 6, 1, 0]}
-                difficulty={i % 3 === 0 ? "easy" : i % 3 === 1 ? "medium" : "hard"}
+                slot={i+1}
+                pace={.89 + i*.035}
               />
             ))}
 
@@ -238,6 +264,7 @@ export const GameCanvas = ({
   const [glError, setGlError] = useState<string | null>(null);
   const [showQuality, setShowQuality] = useState(false);
 
+  const [renderScale, setRenderScale] = useState(.15);
   const [sceneReady, setSceneReady] = useState(false);
   const markSceneReady = useCallback(() => setSceneReady(true), []);
 
@@ -341,18 +368,19 @@ export const GameCanvas = ({
   }
   if (webGLok === null) return <LoadingScreen label="Checking graphics support" />;
 
-  const dpr: [number, number] =
+  const dprBounds: [number, number] =
     quality === "Low" ? [0.5, 1] : quality === "Medium" ? [0.75, 1.5] : [1, 2];
 
   return (
     <div className="vn-race">
       <Canvas
-        camera={{ position: [0, 5, 15], fov: 70 }}
-        dpr={dpr}
-        gl={{ antialias: quality === "High" || quality === "Ultra", preserveDrawingBuffer: true, powerPreference: "high-performance" }}
+        camera={{ position: [0, 5, 15], fov: 70, far: 2600 }}
+        dpr={dprBounds[0] + (dprBounds[1] - dprBounds[0]) * renderScale}
+        gl={{ antialias: quality === "High" || quality === "Ultra", preserveDrawingBuffer: debug, powerPreference: "high-performance" }}
         shadows={shadowsEnabled && quality !== "Low" ? "percentage" : false}
         onError={(err) => setGlError(err instanceof Error ? err.message : String(err))}
       >
+        <PerformanceMonitor iterations={4} ms={200} flipflops={5} onChange={({factor}) => setRenderScale(factor)} onFallback={() => setRenderScale(0)} />
         <Suspense fallback={null}>
           <GameScene
             mode={mode}

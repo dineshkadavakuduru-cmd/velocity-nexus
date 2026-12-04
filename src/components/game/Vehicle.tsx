@@ -89,6 +89,7 @@ export const Vehicle = ({
       velocityRef.current = velocity;
       if (!physicsReady.current && ref.current) {
         physicsReady.current = true;
+        ref.current.matrix.decompose(ref.current.position, ref.current.quaternion, ref.current.scale);
         if (objectRef) objectRef.current = ref.current;
         onPhysicsReady?.();
       }

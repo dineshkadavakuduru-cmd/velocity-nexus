@@ -1,3 +1,4 @@
+import { CIRCUITS } from "./track-definitions";
 import { VehicleConfig, TrackConfig, QualityPreset, Controls, RaceSettings, Vector3 } from "@/types";
 
 export type { Controls };
@@ -154,70 +155,7 @@ export const CAR_CONFIG_MAP: Record<string, VehicleConfig> = CAR_CONFIGS.reduce(
 // Single source of truth for spawn + checkpoint layout, shared with
 // src/components/game/Track.tsx. Cars and tracks render procedurally;
 // the `model` fields below are reserved identifiers for future GLB assets.
-const GRID_START_POSITIONS = [
-  { x: 0, y: 1, z: 30 },
-  { x: 6, y: 1, z: 30 },
-  { x: -6, y: 1, z: 30 },
-  { x: 0, y: 1, z: 24 },
-  { x: 6, y: 1, z: 24 },
-  { x: -6, y: 1, z: 24 },
-  { x: 0, y: 1, z: 18 },
-  { x: -6, y: 1, z: 18 },
-];
-
-const RING_CHECKPOINTS = Array.from({ length: 10 }, (_, i) => {
-  const angle = Math.PI / 2 + (i / 10) * Math.PI * 2;
-  const radius = 34;
-  return { x: Math.cos(angle) * radius, y: 1, z: Math.sin(angle) * radius };
-});
-
-export const TRACK_CONFIGS: TrackConfig[] = [
-  {
-    id: "neon-tokyo",
-    name: "NEON TOKYO",
-    model: "neon-tokyo.glb",
-    environment: "City",
-    difficulty: "Hard",
-    laps: 3,
-    length: 4200,
-    weather: "rain",
-    timeOfDay: "night",
-    thumbnail: "neon-tokyo.jpg",
-    description: "The current ring circuit under night lighting and rain.",
-    checkpoints: RING_CHECKPOINTS.map((c) => ({ ...c })),
-    startPositions: GRID_START_POSITIONS.map((c) => ({ ...c })),
-  },
-  {
-    id: "dubai-highway",
-    name: "DUBAI HIGHWAY",
-    model: "dubai-highway.glb",
-    environment: "Desert",
-    difficulty: "Medium",
-    laps: 3,
-    length: 5800,
-    weather: "clear",
-    timeOfDay: "sunset",
-    thumbnail: "dubai-highway.jpg",
-    description: "The current ring circuit at sunset.",
-    checkpoints: RING_CHECKPOINTS.map((c) => ({ ...c })),
-    startPositions: GRID_START_POSITIONS.map((c) => ({ ...c })),
-  },
-  {
-    id: "monaco-coast",
-    name: "MONACO COAST",
-    model: "monaco-coast.glb",
-    environment: "Coastal",
-    difficulty: "Expert",
-    laps: 3,
-    length: 3500,
-    weather: "clear",
-    timeOfDay: "day",
-    thumbnail: "monaco-coast.jpg",
-    description: "The current ring circuit in daylight.",
-    checkpoints: RING_CHECKPOINTS.map((c) => ({ ...c })),
-    startPositions: GRID_START_POSITIONS.map((c) => ({ ...c })),
-  },
-];
+export const TRACK_CONFIGS = CIRCUITS;
 
 export const TRACK_CONFIG_MAP: Record<string, TrackConfig> = TRACK_CONFIGS.reduce(
   (acc, track) => {

@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("invite prefills Join and only the host starts the ready room", async ({ page, browser, baseURL }) => {
+  await page.addInitScript(() => localStorage.setItem("velocity-nexus-settings", JSON.stringify({state:{quality:"Low"},version:0})));
   await page.goto("/lobby");
   await page.getByRole("button", { name: "Create race" }).click();
   await expect(page.getByRole("button", { name: "Copy code" })).toBeVisible();
@@ -10,6 +11,7 @@ test("invite prefills Join and only the host starts the ready room", async ({ pa
   await expect(hostStart).toBeDisabled();
 
   const guestContext = await browser.newContext({ baseURL });
+  await guestContext.addInitScript(() => localStorage.setItem("velocity-nexus-settings", JSON.stringify({state:{quality:"Low"},version:0})));
   try {
     const guest = await guestContext.newPage();
     await guest.goto("/lobby?code=" + code.toLowerCase());

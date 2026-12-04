@@ -7,7 +7,7 @@ import { useGameStore } from "@/stores/gameStore";
 import type { QualityPreset } from "@/types";
 
 const presets: QualityPreset[] = ["Low", "Medium", "High", "Ultra"];
-const names = { chase: "Chase", cockpit: "Cockpit", cinematic: "Trackside" };
+const names = { chase: "Chase", cockpit: "Hood", cinematic: "Close chase" };
 
 export function QualityPanel() {
   const settings = useSettingsStore();

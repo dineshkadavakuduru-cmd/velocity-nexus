@@ -1,183 +1,153 @@
 "use client";
 
-import { useRef, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
+import { useCompoundBody } from "@react-three/cannon";
 import { useTexture } from "@react-three/drei";
-import { useBox } from "@react-three/cannon";
-import { courseRadius } from "@/lib/course";
-import { TRACK_CONFIGS } from "@/lib/constants";
-import { TrackConfig } from "@/types";
 import * as THREE from "three";
+import { TRACK_CONFIG_MAP, TRACK_CONFIGS } from "@/lib/constants";
+import { sampleCourse, type Circuit } from "@/lib/track-definitions";
+import { useGameStore } from "@/stores/gameStore";
 
-interface TrackProps {
-  trackId?: string;
-  timeOfDay?: TrackConfig["timeOfDay"];
-  playerRef?: React.RefObject<THREE.Object3D | null>;
-  onCheckpoint?: (index: number) => void;
+type Triple = [number, number, number];
+
+function strip(course: Circuit, left: number, right: number, height: number, dash = false) {
+  const steps = Math.ceil(course.length / (dash ? 5 : 2));
+  const positions: number[] = [], uv: number[] = [], indices: number[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const p = sampleCourse(course, course.length * i / steps);
+    for (const offset of [left, right]) {
+      positions.push(p.x - p.tz * offset, height, p.z + p.tx * offset);
+      uv.push((offset + course.width / 2) / 3, i * course.length / steps / 5);
+    }
+    if (i && (!dash || i % 2)) {
+      const v = 2 * i;
+      indices.push(v-2,v-1,v,v,v-1,v+1);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
 }
 
-interface CheckpointProps {
-  position: [number, number, number];
-  index: number;
-  playerRef?: React.RefObject<THREE.Object3D | null>;
-  onComplete?: (index: number) => void;
+type Block = { position: Triple; rotation: Triple; size: Triple };
+export function Blocks({ items, color, castShadow = false, emissive = 0, shape = "box" }: { items: Block[]; color: string; castShadow?: boolean; emissive?: number; shape?: "box" | "hill" }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  useEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const dummy = new THREE.Object3D();
+    items.forEach(({ position, rotation, size }, index) => {
+      dummy.position.fromArray(position);
+      dummy.rotation.set(...rotation);
+      dummy.scale.fromArray(size);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(index,dummy.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [items]);
+  if (!items.length) return null;
+  return <instancedMesh ref={ref} args={[undefined,undefined,items.length]} castShadow={castShadow} receiveShadow>
+    {shape==="hill"?<sphereGeometry args={[.5,12,7]} />:<boxGeometry />}<meshStandardMaterial color={color} roughness={.82} emissive={color} emissiveIntensity={emissive} />
+  </instancedMesh>;
 }
 
-export const Checkpoint = ({ position, index, playerRef, onComplete }: CheckpointProps) => {
-  const checkpointRef = useRef<THREE.Mesh>(null);
-  const previousPosition = useRef<THREE.Vector3 | null>(null);
-  const segment = useMemo(() => new THREE.Line3(), []);
-  const closest = useMemo(() => new THREE.Vector3(), []);
+export function courseBlock(course: Circuit, distance: number, offset: number, y: number, size: Triple): Block {
+  const p = sampleCourse(course,distance);
+  return { position: [p.x-p.tz*offset,y,p.z+p.tx*offset], rotation: [0, Math.atan2(p.tx,p.tz),0], size };
+}
 
+function Walls({ items }: { items: Block[] }) {
+  const [ref] = useCompoundBody<THREE.Group>(() => ({ type:"Static", shapes: items.map(block => ({
+    type:"Box", args:block.size, position:block.position, rotation:block.rotation,
+  })) }));
+  return <group ref={ref} />;
+}
+
+function Checkpoints({ course, playerRef, onCheckpoint }: {
+  course: Circuit; playerRef?: React.RefObject<THREE.Object3D | null>; onCheckpoint?: (index: number) => void;
+}) {
+  const next = useGameStore(s => s.checkpoint % course.gateCount);
+  const previous = useRef<THREE.Vector3 | null>(null);
+  const gates = useMemo(() => Array.from({ length:course.gateCount }, (_,i) => sampleCourse(course, i*course.length/course.gateCount)),[course]);
   useFrame(() => {
-    if (!checkpointRef.current || !playerRef?.current) return;
-    const center = checkpointRef.current.position;
-    const point = playerRef.current.position;
-    const previous = previousPosition.current ??= point.clone();
-    const wasOutside = previous.distanceToSquared(center) >= 16;
-    segment.set(previous, point).closestPointToPoint(center, true, closest);
-    previous.copy(point);
-    if (wasOutside && closest.distanceToSquared(center) < 16) onComplete?.(index);
+    const player = playerRef?.current;
+    if (!player) return;
+    const p = player.position;
+    const last = previous.current ??= p.clone();
+    const gate = gates[useGameStore.getState().checkpoint % course.gateCount];
+    const a = (last.x-gate.x)*gate.tx + (last.z-gate.z)*gate.tz;
+    const b = (p.x-gate.x)*gate.tx + (p.z-gate.z)*gate.tz;
+    if (a < 0 && b >= 0) {
+      const t = -a/(b-a);
+      const x = last.x+(p.x-last.x)*t-gate.x, z = last.z+(p.z-last.z)*t-gate.z;
+      if (Math.abs(-x*gate.tz+z*gate.tx) <= course.width*.5) onCheckpoint?.(useGameStore.getState().checkpoint % course.gateCount);
+    }
+    last.copy(p);
   });
-
-  return (
-    <mesh ref={checkpointRef} position={position} rotation={[0, Math.atan2(-position[2], position[0]), 0]}>
-      <torusGeometry args={[3, 0.08, 8, 32]} />
-      <meshBasicMaterial color={index === 0 ? "#D8A657" : "#9A978F"} transparent opacity={0.45} />
+  return <>{gates.map((p,i) => <group key={i} position={[p.x,0,p.z]} rotation={[0,Math.atan2(p.tx,p.tz),0]}>
+    {[-1,1].map(side => <mesh key={side} position={[side*(course.width/2+.25),2.1,0]}>
+      <boxGeometry args={[.42,4.2,.58]} /><meshStandardMaterial color={i===next ? "#D8A657" : "#77746F"} />
+    </mesh>)}
+    <mesh position={[0,4.1,0]}><boxGeometry args={[course.width+.8,.62,.65]} />
+      <meshStandardMaterial color={i===next ? "#D8A657" : "#77746F"} emissive={i===next ? "#D8A657" : "#000000"} emissiveIntensity={.34} />
     </mesh>
-  );
-};
-
-interface BoxColliderProps {
-  args: [number, number, number];
-  position: [number, number, number];
+    {i===0 && <mesh position={[0,.028,0]}><boxGeometry args={[course.width,.02,1.8]} /><meshBasicMaterial color="#ECE9E2" /></mesh>}
+  </group>)}</>;
 }
 
-const BoxCollider = ({ args, position }: BoxColliderProps) => {
-  const [ref] = useBox<THREE.Mesh>(() => ({
-    args,
-    position,
-    type: "Static",
-    material: "ground",
-  }));
-
-  return (
-    <mesh ref={ref} visible={false}>
-      <boxGeometry args={args} />
-      <meshBasicMaterial transparent opacity={0} />
+export function Track({ trackId = "neon-tokyo", timeOfDay, wet = false, playerRef, onCheckpoint, colliders = true }: {
+  trackId?: string; timeOfDay?: (typeof TRACK_CONFIGS)[number]["timeOfDay"]; wet?: boolean;
+  playerRef?: React.RefObject<THREE.Object3D | null>; onCheckpoint?: (index:number)=>void; colliders?: boolean;
+}) {
+  const track = TRACK_CONFIG_MAP[trackId] ?? TRACK_CONFIGS[0], c=track.course;
+  const source = useTexture("/textures/road-asphalt.jpg");
+  const asphalt = useMemo(() => {
+    const map = source.clone();
+    map.wrapS=map.wrapT=THREE.RepeatWrapping;
+    map.needsUpdate=true;
+    return map;
+  },[source]);
+  useEffect(()=>()=>asphalt.dispose(),[asphalt]);
+  const geometry = useMemo(() => {
+    const w=c.width/2;
+    return [strip(c,-w,w,.01),strip(c,-w+.18,-w+.31,.023),strip(c,w-.31,w-.18,.023),strip(c,-.07,.07,.023,true)];
+  },[c]);
+  useEffect(()=>()=>geometry.forEach(item=>item.dispose()),[geometry]);
+  const blocks = useMemo(() => {
+    const walls: Block[] = [], alternating: Block[][]=[[],[]];
+    const parts = Math.ceil(c.length/8);
+    for(let i=0;i<parts;i++){
+      const a=i*c.length/parts, b=(i+1)*c.length/parts;
+      for(const side of [-1,1]){
+        const p=courseBlock(c,a,side*(c.width/2+.85),.58,[0,0,0]).position;
+        const q=courseBlock(c,b,side*(c.width/2+.85),.58,[0,0,0]).position;
+        walls.push({position:[(p[0]+q[0])/2,.58,(p[2]+q[2])/2],rotation:[0,Math.atan2(q[0]-p[0],q[2]-p[2]),0],
+          size:[.45,1.16,Math.hypot(q[0]-p[0],q[2]-p[2])+.28]});
+      }
+    }
+    const kerbs=Math.ceil(c.length/3.2);
+    for(let i=0;i<kerbs;i++) for(const side of [-1,1]) alternating[i%2].push(courseBlock(c,i*c.length/kerbs,side*(c.width/2+.16),.045,[.4,.09,c.length/kerbs]));
+    const sections = Array.from({length:Math.ceil(walls.length/48)},(_,i)=>walls.slice(i*48,(i+1)*48));
+    return { walls, alternating, sections };
+  },[c]);
+  const night=(timeOfDay??track.timeOfDay)==="night";
+  return <>
+    <mesh renderOrder={-1} rotation={[-Math.PI/2,0,0]} position={[0,-.45,0]} receiveShadow>
+      <planeGeometry args={[5000,5000]} /><meshStandardMaterial color={night?"#222124":track.id==="dubai-highway"?"#836449":"#58584B"} />
     </mesh>
-  );
-};
-
-export const TrackBarriers = ({
-  trackBounds,
-}: {
-  trackBounds: { minX: number; maxX: number; minZ: number; maxZ: number };
-}) => {
-  const barrierHeight = 2;
-  const barrierThickness = 0.5;
-
-  const wallLengthX = trackBounds.maxZ - trackBounds.minZ + barrierThickness * 2;
-  const wallLengthZ = trackBounds.maxX - trackBounds.minX + barrierThickness * 2;
-
-  const walls: Array<{ args: [number, number, number]; position: [number, number, number] }> = [
-    { args: [barrierThickness, barrierHeight, wallLengthX], position: [trackBounds.minX - barrierThickness, barrierHeight / 2, (trackBounds.minZ + trackBounds.maxZ) / 2] },
-    { args: [barrierThickness, barrierHeight, wallLengthX], position: [trackBounds.maxX + barrierThickness, barrierHeight / 2, (trackBounds.minZ + trackBounds.maxZ) / 2] },
-    { args: [wallLengthZ, barrierHeight, barrierThickness], position: [(trackBounds.minX + trackBounds.maxX) / 2, barrierHeight / 2, trackBounds.minZ - barrierThickness] },
-    { args: [wallLengthZ, barrierHeight, barrierThickness], position: [(trackBounds.minX + trackBounds.maxX) / 2, barrierHeight / 2, trackBounds.maxZ + barrierThickness] },
-  ];
-
-  return (
-    <>
-      {walls.map((wall, i) => (
-        <BoxCollider key={`wall-${i}`} args={wall.args} position={wall.position} />
-      ))}
-    </>
-  );
-};
-
-const TrackRoad = ({ track }: { track: TrackConfig }) => {
-  const radius = courseRadius(track);
-  const asphalt = useTexture("/textures/road-asphalt.jpg");
-  return (
-    <group rotation={[-Math.PI / 2, 0, 0]}>
-      <mesh position={[0, 0, -0.5]} receiveShadow>
-        <planeGeometry args={[200, 200]} />
-        <meshStandardMaterial color={track.timeOfDay === "night" ? "#242a32" : "#606466"} />
-      </mesh>
-      <mesh receiveShadow>
-        <ringGeometry args={[radius - 5, radius + 5, 96]} />
-        <meshStandardMaterial map={asphalt} color="#7a8188" roughness={0.86} />
-      </mesh>
-      {[radius - 4.7, radius + 4.7].map((edge) => (
-        <mesh key={edge} position={[0, 0, 0.02]}>
-          <ringGeometry args={[edge - 0.09, edge + 0.09, 96]} />
-          <meshBasicMaterial color="#d7e5e8" />
-        </mesh>
-      ))}
-    </group>
-  );
-};
-
-export const StartLine = ({
-  positions,
-}: {
-  positions: [number, number, number][];
-}) => {
-  return (
-    <>
-      {positions.map((pos, i) => (
-        <group key={i} position={pos}>
-          <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-            <planeGeometry args={[4, 10]} />
-            <meshStandardMaterial
-              transparent
-              opacity={0.8}
-              emissive="#ffffff"
-              emissiveIntensity={0.5}
-            />
-          </mesh>
-          <pointLight position={[0, 2, 0]} intensity={1} color="#ffffff" distance={10} />
-        </group>
-      ))}
-    </>
-  );
-};
-
-export const Track = ({
-  trackId = "neon-tokyo",
-  timeOfDay,
-  playerRef,
-  onCheckpoint,
-}: TrackProps) => {
-  const track = TRACK_CONFIGS.find((t) => t.id === trackId) || TRACK_CONFIGS[0];
-
-  const start = track.checkpoints[0];
-  const trackBounds = {
-    minX: -80,
-    maxX: 80,
-    minZ: -80,
-    maxZ: 80,
-  };
-
-  const checkpoints: [number, number, number][] = track.checkpoints.map((v) => [v.x, v.y, v.z]);
-
-  return (
-    <group>
-      <TrackRoad track={timeOfDay ? { ...track, timeOfDay } : track} />
-      <StartLine positions={[[start.x, 0, start.z]]} />
-      <TrackBarriers trackBounds={trackBounds} />
-      {checkpoints.map((position, index) => (
-        <Checkpoint
-          key={`checkpoint-${index}`}
-          position={position}
-          index={index}
-          playerRef={playerRef}
-          onComplete={onCheckpoint}
-        />
-      ))}
-    </group>
-  );
-};
+    <mesh geometry={geometry[0]} receiveShadow><meshStandardMaterial bumpMap={asphalt} bumpScale={.045} color={wet?"#313237":"#373633"}
+      roughness={wet?.31:.88} metalness={wet?.24:.03} side={THREE.DoubleSide} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1}/></mesh>
+    {geometry.slice(1).map((geo,i)=><mesh key={i} geometry={geo}><meshBasicMaterial color={i===2?"#BEBAB0":"#ECE9E2"} side={THREE.DoubleSide}/></mesh>)}
+    <Blocks items={blocks.alternating[0]} color="#9F3F3D" /><Blocks items={blocks.alternating[1]} color="#ECE9E2" />
+    <Blocks items={blocks.walls} color={night?"#65616A":"#77736D"} />
+    {colliders && blocks.sections.map((items,i)=><Walls key={track.id+i} items={items} />)}
+    <Checkpoints course={c} playerRef={playerRef} onCheckpoint={onCheckpoint} />
+  </>;
+}
 
 export default Track;

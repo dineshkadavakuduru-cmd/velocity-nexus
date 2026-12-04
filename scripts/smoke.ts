@@ -31,7 +31,10 @@ async function main() {
   ok("3 tracks with checkpoints + grid", () => {
     assert.strictEqual(constants.TRACK_CONFIGS.length, 3);
     for (const t of constants.TRACK_CONFIGS) {
-      assert.strictEqual(t.checkpoints.length, 10, t.id);
+      assert.strictEqual(t.checkpoints.length, t.course.gateCount, t.id);
+      assert.ok(t.checkpoints.length >= 10 && t.checkpoints.length <= 14, t.id);
+      assert.strictEqual(t.length, Math.round(t.course.length), t.id);
+      assert.ok(t.startPositions.every((p: { x: number; z: number }) => Math.hypot(p.x, p.z) < 60), t.id);
       assert.strictEqual(t.startPositions.length, 8, t.id);
       assert.ok(t.thumbnail.endsWith(".jpg"), t.id);
     }

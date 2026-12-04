@@ -1,4 +1,4 @@
-﻿export type VehicleConfig = {
+export type VehicleConfig = {
   id: string;
   name: string;
   model: string;
@@ -23,6 +23,7 @@
 };
 
 export type TrackConfig = {
+  course: import('@/lib/track-definitions').Circuit;
   id: string;
   name: string;
   model: string;

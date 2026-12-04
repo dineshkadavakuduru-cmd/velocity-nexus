@@ -1,6 +1,7 @@
 "use client";
 
 import { CourseMap } from "@/components/ui/CourseMap";
+import { sampleCourse } from "@/lib/track-definitions";
 import { lapTime } from "@/lib/course";
 import { useGameStore } from "@/stores/gameStore";
 import type { TrackConfig } from "@/types";
@@ -17,8 +18,9 @@ export function RaceHud({ track, online, field, maxRpm }: { track: TrackConfig; 
   const currentLapTime = state.lapStartedAt === null ? null : state.raceTime - state.lapStartedAt;
   const delta = state.splitDelta;
   const checkpointElapsed = state.lapSplits[state.checkpoint - 1];
+  const gate = sampleCourse(track.course, (state.checkpoint-.5)*track.course.length/track.course.gateCount);
   const wrongWay = local?.velocity && state.speedKmh > 15 &&
-    local.velocity.z * local.position.x - local.velocity.x * local.position.z < -60;
+    (local.velocity.x * gate.tx + local.velocity.z * gate.tz) < -10;
   const personalBest = state.personalBestAt !== null && state.raceTime - state.personalBestAt < 2;
   const showTick = checkpointElapsed !== undefined && currentLapTime !== null && currentLapTime - checkpointElapsed < 1 && state.checkpoint > 1;
   const count = state.raceStatus === "countdown" ? Math.min(state.countdown, 3) : state.raceStatus === "racing" && state.raceTime < .85 ? 0 : null;

@@ -1,11 +1,12 @@
 import type { TrackConfig, Vector3 } from "@/types";
 
-export const courseRadius = (track: TrackConfig) => Math.hypot(track.checkpoints[0].x, track.checkpoints[0].z);
-export const courseLength = (track: TrackConfig) => Math.round(2 * Math.PI * courseRadius(track));
+
+export const courseLength = (track: TrackConfig) => track.length;
 
 export function coursePoint(track: TrackConfig, position: Vector3) {
-  const scale = 36 / courseRadius(track);
-  return { x: 50 + position.x * scale, y: 50 + position.z * scale };
+  const b = track.course.bounds;
+  const scale = 82 / Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
+  return { x:50 + (position.x - (b.minX+b.maxX)/2)*scale, y:50 + (position.z - (b.minZ+b.maxZ)/2)*scale };
 }
 
 export function lapTime(seconds: number | null | undefined) {
@@ -15,7 +16,7 @@ export function lapTime(seconds: number | null | undefined) {
 }
 
 function recordKey(track: string, weather: string, time: string) {
-  return ["vn-best-lap-v1", track, weather, time].join(":");
+  return ["vn-best-lap-v2", track, weather, time].join(":");
 }
 export function readBest(track: string, weather: string, time: string) {
   try {
