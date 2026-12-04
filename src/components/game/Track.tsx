@@ -142,7 +142,7 @@ export function Track({ trackId = "neon-tokyo", timeOfDay, wet = false, playerRe
     </mesh>
     <mesh geometry={geometry[0]} receiveShadow><meshStandardMaterial bumpMap={asphalt} bumpScale={.045} color={wet?"#313237":"#373633"}
       roughness={wet?.31:.88} metalness={wet?.24:.03} side={THREE.DoubleSide} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1}/></mesh>
-    {geometry.slice(1).map((geo,i)=><mesh key={i} geometry={geo}><meshBasicMaterial color={i===2?"#BEBAB0":"#ECE9E2"} side={THREE.DoubleSide}/></mesh>)}
+    {geometry.slice(1).map((geo,i)=><mesh key={i} geometry={geo}><meshBasicMaterial color={i===2?"#BEBAB0":"#ECE9E2"} side={THREE.DoubleSide} polygonOffset polygonOffsetFactor={-3} polygonOffsetUnits={-3} /></mesh>)}
     <Blocks items={blocks.alternating[0]} color="#9F3F3D" /><Blocks items={blocks.alternating[1]} color="#ECE9E2" />
     <Blocks items={blocks.walls} color={night?"#65616A":"#77736D"} />
     {colliders && blocks.sections.map((items,i)=><Walls key={track.id+i} items={items} />)}

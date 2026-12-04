@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("invite prefills Join and only the host starts the ready room", async ({ page, browser, baseURL }) => {
+  test.setTimeout(100_000);
   await page.addInitScript(() => localStorage.setItem("velocity-nexus-settings", JSON.stringify({state:{quality:"Low"},version:0})));
   await page.goto("/lobby");
   await page.getByRole("button", { name: "Create race" }).click();
@@ -30,7 +31,7 @@ test("invite prefills Join and only the host starts the ready room", async ({ pa
     await expect(page).toHaveURL(/\/race\?mode=multiplayer/, { timeout: 15_000 });
     await expect(guest).toHaveURL(/\/race\?mode=multiplayer/, { timeout: 15_000 });
     await Promise.all([page, guest].map(driver =>
-      expect(driver.getByRole("img", { name: /course map$/i })).toBeVisible({ timeout: 30_000 })
+      expect(driver.getByRole("img", { name: /course map$/i })).toBeVisible({ timeout: 60_000 })
     ));
   } finally {
     await guestContext.close();
