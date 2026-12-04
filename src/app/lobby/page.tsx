@@ -12,7 +12,7 @@ import type { RaceSettings } from "@/types";
 
 const statusText = {
   CONNECTING: "Connecting to multiplayer server…",
-  WAKING: "Waking the server. Free hosting sleeps when idle, this can take up to a minute.",
+  WAKING: "Waking the server. The first connection can take up to 75 seconds.",
   CONNECTED: "Connected to multiplayer server",
   RECONNECTING: "Reconnecting…",
   DISCONNECTED: "Idle",

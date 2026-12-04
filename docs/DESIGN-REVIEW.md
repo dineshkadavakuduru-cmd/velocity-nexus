@@ -28,7 +28,7 @@ Reviewed at 1440×900 and 390×844 in Edge on Intel UHD Graphics 620. Local Geis
 | Tracks | Matching card layouts keep the image, circuit name, conditions and race action aligned. Track images and maps carry the visual differences. No competing interface accents are needed. |
 | Lobby and waking | Desktop separates setup from room status. Mobile stacks them. The waking copy includes elapsed time and a retry action. The native browser controls and app controls remain legible. |
 | Race and pause | Moving captures verify the HUD against live lighting. The desktop HUD uses the edges and the mobile HUD keeps the course ahead visible. The paused state moves focus to one dialog with grouped controls. |
-| Results | The empty view explains what belongs here and gives one next action. Completed standings require a finish in the same tab because results are session state. |
+| Results | The empty view explains what belongs here and gives one next action. A completed three-lap race populated standings and lap times at both sizes. The purple best-lap marker now uses the brass accent and retains the Best lap label. |
 | Credits and 404 | A single heading and compact panel handle license information or recovery. Credits now links Kenney and CC0. The 404 provides one path back. |
 
 The desktop home capture initially caught the transient model fallback. The capture script now waits for the Kenney palette before shooting the showroom. Its capture-only stylesheet hides the development overlay. The four preset samples can be captured separately with `VN_REVIEW_CASES=race-Low,race-Medium,race-High,race-Ultra`.

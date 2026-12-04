@@ -9,7 +9,7 @@
     --text-mute: #64625D;
     --accent: #D8A657;
     --accent-ink: #14110A;
-    --pb: #B07CFF;
+    --pb: var(--accent);
     --gain: #3FD28A;
     --loss: #F0564A;
     --danger: #E5484D;

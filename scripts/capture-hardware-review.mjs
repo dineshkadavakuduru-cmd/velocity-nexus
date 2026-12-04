@@ -69,7 +69,7 @@ try {
     for (const preset of ["Low", "Medium", "High", "Ultra"]) {
       if (!names?.includes("race-" + preset)) continue;
       await page.goto(baseURL + "/race?quality=" + preset);
-      await page.waitForFunction(quality => window.__vn?.quality === quality && window.__vn.raceStatus === "racing", preset);
+      await page.waitForFunction(quality => window.__vn?.quality === quality && window.__vn.raceStatus === "racing" && window.__vn.raceTime >= 1.2, preset);
       await shot("race-" + preset);
     }
     await page.close();
