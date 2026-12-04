@@ -1,3 +1,4 @@
+import { hasCourse } from "./course-rules";
 import type { PlayerUpdate, RaceSettings } from "./types";
 
 export const MAX_PLAYER_NAME_LENGTH = 20;
@@ -32,7 +33,7 @@ export const validateRoomCode = (raw: unknown): string | null => {
 
 export const sanitizeChatMessage = (raw: unknown): string | null => {
   if (typeof raw !== "string") return null;
-  const cleaned = raw.replace(/<[^>]*>/g, "").trim().slice(0, MAX_CHAT_MESSAGE_LENGTH);
+  const cleaned = raw.replace(/<[^>]*>/g, "").replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, MAX_CHAT_MESSAGE_LENGTH);
   return cleaned.length > 0 ? cleaned : null;
 };
 
@@ -99,7 +100,7 @@ export const sanitizeRaceSettings = (raw: unknown): RaceSettings => {
   const str = (v: unknown, fallback: string): string =>
     typeof v === "string" && v.length > 0 ? v.slice(0, 64) : fallback;
   return {
-    trackId: str(d.trackId, "neon-tokyo"),
+    trackId: typeof d.trackId === "string" && hasCourse(d.trackId) ? d.trackId : "neon-tokyo",
     carId: str(d.carId, "phantom-gt"),
     laps: Math.max(1, Math.min(10, Math.floor(Number(d.laps)) || 3)),
     weather: str(d.weather, "clear"),

@@ -1,11 +1,13 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
-import { ActionLink, Page, Panel } from "@/components/ui/Primitives";
+import { useEffect, useSyncExternalStore } from "react";
+import { ActionLink, Button, Page, Panel } from "@/components/ui/Primitives";
 import { lapTime } from "@/lib/course";
 import { useGameStore } from "@/stores/gameStore";
 import { useLobbyStore } from "@/stores/lobbyStore";
 
+import { useRouter } from "next/navigation";
+import { getSocket } from "@/lib/socket";
 const subscribe = () => () => {};
 export default function Results() {
   const browser = useSyncExternalStore(subscribe, () => true, () => false);
@@ -21,7 +23,7 @@ export default function Results() {
       <Panel className="vn-stack"><h2>Standings</h2><table className="vn-result-table">
         <thead><tr><th>Position</th><th>Driver</th><th>Finish</th></tr></thead>
         <tbody>{[...results].sort((a,b) => a.position - b.position).map(result =>
-          <tr key={result.id}><td>{result.position}</td><td>{result.name}</td><td>{lapTime(result.finishTime)}</td></tr>)}</tbody>
+          <tr key={result.id}><td>{result.position}</td><td>{result.name}</td><td>{result.finishTime > 0 ? lapTime(result.finishTime) : "DNF"}</td></tr>)}</tbody>
       </table></Panel>
       {laps.length > 0 && <Panel className="vn-stack"><h2>Your laps</h2><table className="vn-result-table">
         <thead><tr><th>Lap</th><th>Time</th></tr></thead>

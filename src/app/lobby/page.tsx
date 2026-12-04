@@ -91,6 +91,7 @@ function Lobby({ invite }: { invite: string }) {
               <label>Car<Select value={settings.carId} onChange={event => setCarId(event.target.value)}>{CAR_CONFIGS.map(car => <option key={car.id} value={car.id}>{car.name}</option>)}</Select></label>
             </div>
             <div className="vn-fields">
+              <label>AI drivers<Input type="number" min={0} max={6} value={settings.aiCount} onChange={event=>setConditions({...conditions,aiCount:Number(event.target.value)})} /></label>
               <label>Laps<Input type="number" min={1} max={10} value={settings.laps} onChange={event => setConditions({ ...conditions, laps: Number(event.target.value) })} required /></label>
               <label>Weather<Select value={settings.weather} onChange={event => setConditions({ ...conditions, weather: event.target.value as RaceSettings["weather"] })}>{["clear", "rain", "fog", "storm"].map(value => <option key={value}>{value}</option>)}</Select></label>
               <label>Time<Select value={settings.timeOfDay} onChange={event => setConditions({ ...conditions, timeOfDay: event.target.value as RaceSettings["timeOfDay"] })}>{["day", "night", "sunset", "dawn"].map(value => <option key={value}>{value}</option>)}</Select></label>

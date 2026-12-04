@@ -43,6 +43,18 @@ async function main() {
     for (const q of ["Ultra", "High", "Medium", "Low"]) assert.ok(constants.QUALITY_PRESETS[q], q);
   });
 
+  const interpolation = await load("src/lib/interpolation.ts");
+  ok("remote poses interpolate 120 ms behind and cap prediction at 60 ms", () => {
+    const rotation = { x: 0, y: 0, z: 0, w: 1 };
+    const velocity = { x: 20, y: 0, z: 0 };
+    interpolation.setPlayerStateSnapshot("smoke", { position: { x: 0, y: 1, z: 0 }, rotation, velocity }, 1000);
+    interpolation.setPlayerStateSnapshot("smoke", { position: { x: 2, y: 1, z: 0 }, rotation, velocity }, 1100);
+    assert.equal(interpolation.samplePlayerSnapshot("smoke", 1170).position.x, 1);
+    assert.equal(interpolation.samplePlayerSnapshot("smoke", 1600).position.x, 3.2);
+    interpolation.clearInterpolationBuffer("smoke");
+    assert.equal(interpolation.samplePlayerSnapshot("smoke"), null);
+  });
+
   // --- game store ---
   const { useGameStore } = await load("src/stores/gameStore.ts");
   ok("resetRace + results flow", () => {

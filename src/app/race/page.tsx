@@ -2,7 +2,7 @@
 
 import { useEffect, useState, Suspense } from "react";
 import dynamic from "next/dynamic";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import LoadingScreen from "@/components/screens/LoadingScreen";
 import { QualityPreset } from "@/types";
 import { useGameStore } from "@/stores/gameStore";
@@ -34,6 +34,12 @@ function RaceSession({ mode, quality, debug }: {
   quality: QualityPreset | null;
   debug: boolean;
 }) {
+  const router=useRouter();
+  useEffect(()=>{
+    const go=()=>router.push("/lobby");
+    window.addEventListener("vn-rematch-lobby",go);
+    return ()=>window.removeEventListener("vn-rematch-lobby",go);
+  },[router]);
   const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {

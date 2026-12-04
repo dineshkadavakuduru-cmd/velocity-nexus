@@ -1,4 +1,4 @@
-﻿import { Vector3, Quaternion, PlayerState } from "@/types";
+import { Vector3, Quaternion, PlayerState } from "@/types";
 
 export const lerp = (a: number, b: number, t: number): number => {
   return a + (b - a) * Math.min(1, Math.max(0, t));
@@ -59,78 +59,41 @@ export const slerpQuaternion = (a: Quaternion, b: Quaternion, t: number): Quater
   };
 };
 
-interface InterpolationState {
-  previous: PlayerState | null;
-  current: PlayerState | null;
-  interpolationFactor: number;
-  lastUpdateTime: number;
+type Snapshot = { time: number; state: PlayerState };
+const history = new Map<string, Snapshot[]>();
+const BUFFER_MS = 120;
+const MAX_PREDICTION_MS = 60;
+
+export function setPlayerStateSnapshot(id: string, state: PlayerState, time = Date.now()) {
+  const entries=history.get(id)??[];
+  if(entries.length && entries[entries.length-1].time>=time) return;
+  entries.push({time,state});
+  if(entries.length>24) entries.shift();
+  history.set(id,entries);
 }
 
-interface InterpolationBuffer {
-  [playerId: string]: InterpolationState;
+export function samplePlayerSnapshot(id:string, now=Date.now()) {
+  const entries=history.get(id);
+  if(!entries?.length) return null;
+  const target=now-BUFFER_MS;
+  const upper=entries.findIndex(entry=>entry.time>=target);
+  if(upper===0) return entries[0].state;
+  if(upper>0){
+    const a=entries[upper-1],b=entries[upper];
+    const t=(target-a.time)/(b.time-a.time);
+    return {position:lerpVector3(a.state.position,b.state.position,t),rotation:slerpQuaternion(a.state.rotation,b.state.rotation,t)};
+  }
+  const latest=entries[entries.length-1];
+  return {position:predictPlayerPosition(latest.state.position,latest.state.velocity,Math.min(MAX_PREDICTION_MS,target-latest.time)/1000),
+    rotation:latest.state.rotation};
 }
 
-const interpolationBuffer: InterpolationBuffer = {};
-const BUFFER_MS = 100;
-
-export const setPlayerStateSnapshot = (playerId: string, state: PlayerState): void => {
-  const now = Date.now();
-  const existing = interpolationBuffer[playerId];
-
-  if (existing) {
-    existing.previous = existing.current;
-    existing.current = state;
-    existing.lastUpdateTime = now;
-  } else {
-    interpolationBuffer[playerId] = {
-      previous: state,
-      current: state,
-      interpolationFactor: 1,
-      lastUpdateTime: now,
-    };
-  }
-};
-
-export const getInterpolatedPlayerState = (playerId: string, now: number = Date.now()): Vector3 => {
-  const entry = interpolationBuffer[playerId];
-  if (!entry || !entry.previous || !entry.current) {
-    return { x: 0, y: 0, z: 0 };
-  }
-
-  const timeDiff = now - entry.lastUpdateTime;
-  const t = Math.min(1, Math.max(0, timeDiff / BUFFER_MS));
-
-  return lerpVector3(
-    { x: entry.previous.position.x, y: entry.previous.position.y, z: entry.previous.position.z },
-    { x: entry.current.position.x, y: entry.current.position.y, z: entry.current.position.z },
-    t
-  );
-};
-
-export const getInterpolatedRotation = (playerId: string, now: number = Date.now()): Quaternion => {
-  const entry = interpolationBuffer[playerId];
-  if (!entry || !entry.previous || !entry.current) {
-    return { x: 0, y: 0, z: 0, w: 1 };
-  }
-
-  const timeDiff = now - entry.lastUpdateTime;
-  const t = Math.min(1, Math.max(0, timeDiff / BUFFER_MS));
-
-  return slerpQuaternion(
-    { x: entry.previous.rotation.x, y: entry.previous.rotation.y, z: entry.previous.rotation.z, w: entry.previous.rotation.w },
-    { x: entry.current.rotation.x, y: entry.current.rotation.y, z: entry.current.rotation.z, w: entry.current.rotation.w },
-    t
-  );
-};
-
-export const clearInterpolationBuffer = (playerId?: string): void => {
-  if (playerId) {
-    delete interpolationBuffer[playerId];
-  } else {
-    Object.keys(interpolationBuffer).forEach((key) => delete interpolationBuffer[key]);
-  }
-};
-
+export const getInterpolatedPlayerState = (id: string, now=Date.now()) => samplePlayerSnapshot(id,now)?.position??{x:0,y:0,z:0};
+export const getInterpolatedRotation = (id: string, now=Date.now()) => samplePlayerSnapshot(id,now)?.rotation??{x:0,y:0,z:0,w:1};
+export function clearInterpolationBuffer(id?:string) {
+  if(id)history.delete(id);
+  else history.clear();
+}
 export const predictPlayerPosition = (
   current: Vector3,
   velocity: Vector3,
@@ -178,4 +141,4 @@ export const smoothDamp = (current: number, target: number, velocity: { value: n
   return result;
 };
 
-export type { InterpolationBuffer };
+export type InterpolationBuffer = Map<string, Snapshot[]>;

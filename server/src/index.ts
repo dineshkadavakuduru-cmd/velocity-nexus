@@ -1,7 +1,7 @@
 import { Server } from "socket.io";
 import { createServer } from "http";
 import { setupSocketServer } from "./handlers";
-import { rooms } from "./rooms";
+import { rooms, destroyRoom } from "./rooms";
 
 const PORT = Number(process.env.PORT) || 3001;
 
@@ -33,12 +33,13 @@ const parseOrigins = (): RegExp[] | "*" => {
     if (!entry.includes("*")) return new RegExp(`^${escapeRegExp(entry)}$`);
     // Escape everything, then turn the escaped "\*" back into a wildcard that
     // does not cross a dot, so `https://*.vercel.app` also matches `gt-foo.vercel.app`.
-    return new RegExp(`^${escapeRegExp(entry).replace(/\\\*/g, "[^.]*")}$`);
+    return new RegExp(`^${escapeRegExp(entry).replace(/\\\*/g, "[a-zA-Z0-9-]+")}$`);
   });
 };
 
 const allowedOrigins = parseOrigins();
 const allowAllOrigins = allowedOrigins === "*";
+const originAllowed = (origin: string | undefined) => !origin || allowAllOrigins || allowedOrigins.some(rule => rule.test(origin));
 
 const httpServer = createServer((req, res) => {
   if (req.url === "/health" || req.url?.startsWith("/health?")) {
@@ -60,6 +61,8 @@ const httpServer = createServer((req, res) => {
 });
 
 const io = new Server(httpServer, {
+  pingTimeout: 45_000,
+  allowRequest: (request, done) => done(null, originAllowed(request.headers.origin)),
   cors: {
     origin: allowAllOrigins
       ? true
@@ -74,6 +77,16 @@ const io = new Server(httpServer, {
 });
 
 setupSocketServer(io);
+const lobbyIdle=2*60*60*1000;
+const staleRooms=setInterval(()=>{
+  for(const room of rooms.values()){
+    if(room.status!=="lobby" || Date.now()-room.activityAt<lobbyIdle)continue;
+    io.to(room.roomCode).emit("room_closed",{roomCode:room.roomCode});
+    io.in(room.roomCode).socketsLeave(room.roomCode);
+    destroyRoom(room.roomCode);
+  }
+},60_000);
+staleRooms.unref();
 
 httpServer.listen(PORT, () => {
   console.log(`Velocity Nexus server listening on port ${PORT}`);

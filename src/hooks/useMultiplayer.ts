@@ -1,11 +1,11 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useCallback, useRef } from "react";
 import type { Socket } from "socket.io-client";
 import { useGameStore } from "@/stores/gameStore";
 import { useLobbyStore } from "@/stores/lobbyStore";
 import { PlayerState, RaceSettings, RaceStatus } from "@/types";
-import { setPlayerStateSnapshot, getInterpolatedPlayerState, getInterpolatedRotation } from "@/lib/interpolation";
+import { clearInterpolationBuffer, setPlayerStateSnapshot, getInterpolatedPlayerState, getInterpolatedRotation } from "@/lib/interpolation";
 import {
   connectSocket,
   disconnectSocket as destroySocket,
@@ -55,10 +55,24 @@ export const useMultiplayer = (enabled = false) => {
     if (boundSockets.has(s)) return;
     boundSockets.add(s);
     let hasConnected = false;
+    let offset = 0, bestPing = Infinity;
+    let countdownTimer: ReturnType<typeof setInterval> | undefined;
     const lobby = useLobbyStore.getState;
     const game = useGameStore.getState;
 
     s.on("connect", () => {
+      bestPing=Infinity;
+      for(let i=0;i<5;i++) setTimeout(()=>{
+        if(!s.connected)return;
+        const sent=Date.now();
+        s.timeout(1500).emit("ping",(error:Error|null,response?:{t:number})=>{
+          const elapsed=Date.now()-sent;
+          if(!error && typeof response?.t==="number" && elapsed<bestPing){
+            bestPing=elapsed;
+            offset=response.t-sent-elapsed/2;
+          }
+        });
+      },i*210);
       const ls = lobby();
       ls.setIsConnected(true);
       ls.setIsLoading(false);
@@ -82,6 +96,8 @@ export const useMultiplayer = (enabled = false) => {
     });
 
     s.on("disconnect", () => {
+      clearInterval(countdownTimer);
+      countdownTimer=undefined;
       lobby().setIsConnected(false);
     });
 
@@ -169,6 +185,7 @@ export const useMultiplayer = (enabled = false) => {
       if (!playerId) return;
       lobby().removePlayer(playerId);
       game().removePlayer(playerId);
+      clearInterpolationBuffer(playerId);
       if (data && "hostId" in data && data.hostId) {
         lobby().setIsHost(data.hostId === game().localPlayerId);
       }
@@ -180,41 +197,62 @@ export const useMultiplayer = (enabled = false) => {
       lobby().setError("Room was closed by the server");
     });
 
-    s.on("countdown", (data: { count: number }) => {
-      game().setCountdown(data.count);
+    s.on("rematch_lobby",(data:{roomCode:string;hostId:string;players:PlayerState[]})=>{
+      const id=game().localPlayerId;
+      clearInterval(countdownTimer);
+      countdownTimer=undefined;
+      clearInterpolationBuffer();
+      game().resetRace();
+      game().setLocalPlayerId(id);
+      data.players.forEach(p=>game().addPlayer(p));
+      lobby().setPlayers(data.players);
+      lobby().setReady(data.hostId===id);
+      lobby().setIsHost(data.hostId===id);
+      window.dispatchEvent(new Event("vn-rematch-lobby"));
+    });
+
+    s.on("countdown", (data: { count: number; startsAt?: number; serverTime?:number }) => {
+      if(game().raceStatus==="racing" || game().raceStatus==="finished")return;
       game().setRaceStatus("countdown");
+      if(!data.startsAt){game().setCountdown(data.count);return;}
+      if(countdownTimer) return;
+      if(bestPing===Infinity && data.serverTime) offset=data.serverTime-Date.now();
+      const tick=()=>{
+        const remaining=data.startsAt!-(Date.now()+offset);
+        game().setCountdown(Math.max(0,Math.ceil(remaining/1000)));
+        if(remaining<=0){
+          clearInterval(countdownTimer);
+          countdownTimer=undefined;
+          game().setRaceStatus("racing");
+        }
+      };
+      countdownTimer=setInterval(tick,50);
+      tick();
     });
 
     s.on("race_start", () => {
+      clearInterval(countdownTimer);
+      countdownTimer=undefined;
       game().setRaceStatus("racing");
     });
-
     s.on("game_state", (data: {
       players: Record<string, Omit<PlayerState, "id" | "name">>;
       raceTime: number;
+      serverTime?: number;
       raceStatus: RaceStatus;
     }) => {
-      game().setRaceTime(data.raceTime);
-      game().setRaceStatus(data.raceStatus);
-      Object.entries(data.players).forEach(([id, state]) => {
-        const gs = game();
-        if (id === gs.localPlayerId) return;
-        gs.setPlayerState(id, {
-          position: state.position,
-          rotation: state.rotation,
-          velocity: state.velocity,
-          steering: state.steering,
-          throttle: state.throttle,
-          brake: state.brake,
-          nitro: state.nitro,
-          currentLap: state.currentLap,
-          checkpoint: state.checkpoint,
-          finished: state.finished,
-        });
-        setPlayerStateSnapshot(id, { id, name: id, ...state } as PlayerState);
+      const receipt = data.serverTime ? data.serverTime - offset : Date.now();
+      useGameStore.setState(previous => {
+        const players = {...previous.players};
+        for(const [id, snapshot] of Object.entries(data.players)){
+          if(id===previous.localPlayerId) continue;
+          const player = {...players[id],...snapshot,id} as PlayerState;
+          players[id]=player;
+          setPlayerStateSnapshot(id,player,receipt);
+        }
+        return {players,raceTime:data.raceTime,raceStatus:data.raceStatus};
       });
     });
-
     s.on("race_finish", (data: { results: Array<{ id: string; name: string; finishTime: number; position: number }> }) => {
       game().setRaceStatus("finished");
       game().setRaceResults(data.results);

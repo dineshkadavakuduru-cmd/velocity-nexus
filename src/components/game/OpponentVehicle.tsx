@@ -1,12 +1,12 @@
-﻿"use client";
+"use client";
 
 import { useMemo } from "react";
-import { useGameStore } from "@/stores/gameStore";
+import { samplePlayerSnapshot } from "@/lib/interpolation";
 import { CAR_CONFIGS } from "@/lib/constants";
 import { PlayerState } from "@/types";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
-import { useRef, useEffect } from "react";
+import { useRef } from "react";
 
 interface OpponentVehicleProps {
   player: PlayerState;
@@ -23,22 +23,16 @@ export const OpponentVehicle = ({
   useFrame(() => {
     if (!meshRef.current) return;
 
-    const targetPos = new THREE.Vector3(player.position.x, player.position.y, player.position.z);
-
-    if (interpolationBuffer) {
-      meshRef.current.position.lerp(targetPos, 0.1);
-      const targetQuat = new THREE.Quaternion(player.rotation.x, player.rotation.y, player.rotation.z, player.rotation.w);
-      meshRef.current.quaternion.slerp(targetQuat, 0.1);
-    } else {
-      meshRef.current.position.copy(targetPos);
-      meshRef.current.quaternion.set(player.rotation.x, player.rotation.y, player.rotation.z, player.rotation.w);
-    }
+    const pose=interpolationBuffer ? samplePlayerSnapshot(player.id) ?? player : player;
+    const {position,rotation}=pose;
+    meshRef.current.position.set(position.x,position.y,position.z);
+    meshRef.current.quaternion.set(rotation.x,rotation.y,rotation.z,rotation.w).normalize();
   });
 
   const bodyColor = player.color || carConfig.color;
 
   return (
-    <group ref={meshRef}>
+    <group ref={meshRef} name={"opponent:"+player.id}>
       <mesh castShadow receiveShadow position={[0, -0.3, 0]}>
         <boxGeometry args={[4, 1.5, 1.5]} />
         <meshStandardMaterial color={bodyColor} metalness={0.9} roughness={0.1} />

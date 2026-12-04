@@ -73,11 +73,17 @@ function Checkpoints({ course, playerRef, onCheckpoint }: {
 }) {
   const next = useGameStore(s => s.checkpoint % course.gateCount);
   const previous = useRef<THREE.Vector3 | null>(null);
+  const poseReset=useRef(0);
   const gates = useMemo(() => Array.from({ length:course.gateCount }, (_,i) => sampleCourse(course, i*course.length/course.gateCount)),[course]);
   useFrame(() => {
     const player = playerRef?.current;
     if (!player) return;
     const p = player.position;
+    if(poseReset.current!==(player.userData.poseReset??0)){
+      poseReset.current=player.userData.poseReset??0;
+      previous.current=p.clone();
+      return;
+    }
     const last = previous.current ??= p.clone();
     const gate = gates[useGameStore.getState().checkpoint % course.gateCount];
     const a = (last.x-gate.x)*gate.tx + (last.z-gate.z)*gate.tz;

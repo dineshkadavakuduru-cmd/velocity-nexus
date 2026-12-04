@@ -6,7 +6,7 @@ import { useRef, useEffect, useMemo, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useBox } from "@react-three/cannon";
 import { useGameStore } from "@/stores/gameStore";
-import { clearDrivingInput, getInputState, initControls } from "@/lib/controls";
+import { clearDrivingInput, getInputState, initControls, updateAssistedInput } from "@/lib/controls";
 import { CAR_CONFIGS } from "@/lib/constants";
 import { useParticles } from "@/hooks/useParticles";
 import { ARCADE_DRIVING, getEngineRpm, getOptimalGear } from "@/lib/physics";
@@ -14,7 +14,13 @@ import { updateEngineSound } from "@/lib/audio";
 import { VehicleConfig, Vector3 } from "@/types";
 import * as THREE from "three";
 
+import { sampleCourse, type Circuit } from "@/lib/track-definitions";
+import { pursuit } from "@/lib/race-pilot";
+
 interface VehicleProps {
+  course?: Circuit;
+  localRecovery?: boolean;
+  training?: "lap" | "wall";
   carId?: string;
   isLocal?: boolean;
   playerId?: string;
@@ -39,6 +45,9 @@ export const Vehicle = ({
   networked = false,
   networkedState = null,
   objectRef,
+  course,
+  localRecovery,
+  training,
   onPhysicsReady,
 }: VehicleProps) => {
   const particles = useParticles();
@@ -101,6 +110,33 @@ export const Vehicle = ({
     };
   }, [api, objectRef, onPhysicsReady, ref]);
 
+  useEffect(()=>{
+    if(!localRecovery || !isLocal || !course) return;
+    const reset=(event:KeyboardEvent)=>{
+      if(event.code!=="KeyR" || event.repeat || useGameStore.getState().isPaused) return;
+      const checkpoint=useGameStore.getState().checkpoint;
+      const gate=sampleCourse(course,checkpoint===0?-12:(checkpoint-1)*course.length/course.gateCount+4);
+      clearDrivingInput();
+      if(ref.current) ref.current.userData.poseReset=(ref.current.userData.poseReset??0)+1;
+      api.position.set(gate.x,.96,gate.z);
+      api.rotation.set(0,Math.atan2(-gate.tx,-gate.tz),0);
+      api.velocity.set(0,0,0);
+      api.angularVelocity.set(0,0,0);
+    };
+    const flip=()=>{
+      if(process.env.NODE_ENV!=="development" || !training || !ref.current)return;
+      api.rotation.set(Math.PI,ref.current.rotation.y,0);
+      api.velocity.set(0,0,0);
+    };
+    window.addEventListener("keydown",reset);
+    if(training) window.addEventListener("vn-test-flip",flip);
+    return ()=>{
+      window.removeEventListener("keydown",reset);
+      window.removeEventListener("vn-test-flip",flip);
+      updateAssistedInput(null);
+    };
+  },[api,course,isLocal,localRecovery,ref,training]);
+
   useFrame((_, frameDelta) => {
     const race = useGameStore.getState();
     if (!ref.current || !physicsReady.current || race.isPaused || race.raceStatus !== "racing") return;
@@ -138,6 +174,11 @@ export const Vehicle = ({
       visibleGearRef.current = optimalGear;
     }
 
+    if (training && course) {
+      const direction = new THREE.Vector3(0, 0, -1).applyQuaternion(body.quaternion);
+      updateAssistedInput(pursuit(course, body.position.x, body.position.z, direction.x, direction.z, speedKmh / 3.6,
+        training === "wall" && race.raceTime > 3));
+    }
     const {
       steering: steeringInput,
       throttle: throttleInput,

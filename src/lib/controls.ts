@@ -5,9 +5,15 @@ const { forward, backward, left, right, handbrake, nitro } = DEFAULT_CONTROLS;
 const drivingKeys = new Set([forward, backward, left, right, handbrake, nitro, "ShiftRight"]);
 const heldKeys = new Set<string>();
 let waitForNeutralGamepad = false;
+let assistedInput: { throttle:number; steering:number; brake:boolean } | null = null;
+
+export function updateAssistedInput(input: typeof assistedInput) {
+  if(process.env.NODE_ENV==="development") assistedInput=input;
+}
 
 export function clearDrivingInput() {
   heldKeys.clear();
+  assistedInput=null;
   resetTouchInput();
   waitForNeutralGamepad = true;
 }
@@ -43,6 +49,7 @@ export function initControls(isPaused: () => boolean) {
 }
 
 export function getInputState() {
+  if(assistedInput) return {...assistedInput,handbrake:false,nitro:false};
   const gamepad = navigator.getGamepads?.()[0];
   const axisX = gamepad?.axes[0] ?? 0;
   const axisY = gamepad?.axes[1] ?? 0;

@@ -1,0 +1,30 @@
+# Multiplayer deployment and verification
+
+The server broadcasts at 25 Hz. Remote rendering uses a 120 ms snapshot buffer and at most 60 ms of prediction. Five initial ping samples establish the clock offset from the lowest round-trip time. The room receives an absolute start time and the server decides which finish result applies.
+
+The server checks update frequency, speed, movement budget, height and course bounds. Only the server advances the ordered gate sequence, from crossings in validated poses. The authoritative grid, gates and sampled line come from the same source as the road. Run `node scripts/generate-race-courses.mjs --check` to verify the checked-in server data. Regenerate without `--check` after changing any circuit.
+
+Room AI is deterministic and server simulated. The course pace profile, start time and bot index determine each bot's pose and time. Humans and AI share the eight-car field cap. A missing driver holds a reconnect slot until the grace window expires. The next connected driver becomes host if the previous host leaves. Unfinished drivers are reported as DNF. Rematch reopens the same room code with guests unready. An idle lobby expires after two hours.
+
+## Local test scope
+
+- The three-context protocol test uses browser Socket.IO clients with spline-generated position packets. It checks join by code, duplicate-name handling, chat sanitization and rate limit, host start, ignored client-supplied lap numbers, ordered finish, identical results, same-room rematch, and host migration while the next race keeps ticking.
+- A separate two-player application test uses the visible lobby, invite link and race screens. It checks each browser can see the other browser's keyboard-driven car move. The interpolation smoke test checks the 120 ms sampling delay and the 60 ms prediction cap.
+- Render WAN jitter, full-race results through the deployed UI, and the new host's finish/rematch after a live disconnect are manual checks.
+
+## Live Render checks
+
+The sandbox could not reach live Render. Local allowlist testing covered polling and WebSocket for the production origin, a Vercel preview hostname, and an unlisted origin.
+
+1. Import and push the bundle branch, then deploy that branch to Render and a Vercel Preview. Use `ALLOWED_ORIGINS=https://gt-umber-alpha.vercel.app,https://*.vercel.app` on Render and the matching `NEXT_PUBLIC_SOCKET_URL` on Preview. Rebuild after changing the public socket URL.
+2. Run the same checks against the deployed services. Replace the preview URL with the actual deployment hostname.
+
+   ```powershell
+   node scripts/check-live-origins.mjs https://velocity-nexus-server.onrender.com https://YOUR-PREVIEW.vercel.app
+   ```
+
+   Expect `/health` to pass and both transports to allow Production and Preview while rejecting the unlisted origin.
+
+3. Open the Preview in three separate browser profiles. Create a one-lap room with one AI. Join one guest by code and one by invite link. Ready both guests and start from the host. Check the countdown, AI and both directions of visible car movement. Finish on all remaining tabs and compare ordered names and times. Have the host click Rematch and verify that all tabs return to the original room code.
+4. Start the rematch and close the host tab during the race. Verify that the other drivers keep moving and that the new host can run Rematch when results appear. Repeat once with two devices on different connections to judge the interpolation under real jitter.
+5. For GPU performance, run the project locally and follow [PERF.md](PERF.md). Record the overlay for Low and High while driving each circuit. The dev overlay is available on the local development build.

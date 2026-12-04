@@ -1,3 +1,4 @@
+import { acceptPose, advanceGate } from "./course-rules";
 import type { Server, Socket } from "socket.io";
 import type { PlayerState } from "./types";
 import {
@@ -9,11 +10,14 @@ import {
   destroyRoom,
   forgetGraceTimer,
   playerRooms,
+  publicPlayer,
+  roomRoster,
   removePlayerFromRoom,
   rooms,
   schedulePostRaceCleanup,
   setGraceTimer,
   startCountdown,
+  rematch,
 } from "./rooms";
 import {
   clampPlayerUpdate,
@@ -47,7 +51,7 @@ const makeRateLimiter = (maxEvents: number, windowMs: number) => {
   };
 };
 
-const playerUpdateLimiter = makeRateLimiter(90, 1000);
+const playerUpdateLimiter = makeRateLimiter(35, 1000);
 const chatLimiter = makeRateLimiter(2, 1000);
 /** Guard room creation/join-churn and room-code enumeration. */
 const roomActionLimiter = makeRateLimiter(10, 10000);
@@ -73,8 +77,9 @@ const log = (socketId: string, roomCode: string | undefined, msg: string) => {
 const emitRoomUpdate = (io: Server, roomCode: string) => {
   const room = rooms.get(roomCode);
   if (!room) return;
+  room.activityAt = Date.now();
   io.to(roomCode).emit("room_update", {
-    players: Array.from(room.players.values()),
+    players: roomRoster(room),
     settings: room.settings,
     roomCode: room.roomCode,
     hostId: room.hostId,
@@ -102,7 +107,7 @@ export const setupSocketServer = (io: Server) => {
       log(socket.id, room.roomCode, `room created by "${name}"`);
       socket.emit("room_created", {
         roomCode: room.roomCode,
-        players: Array.from(room.players.values()),
+        players: roomRoster(room),
         settings: room.settings,
         isHost: true,
         playerId: socket.id,
@@ -117,6 +122,10 @@ export const setupSocketServer = (io: Server) => {
       const code = validateRoomCode(data?.roomCode);
       if (!code) {
         socket.emit("error", "Invalid room code");
+        return;
+      }
+      if (playerRooms.has(socket.id)) {
+        socket.emit("error", "Already in a room");
         return;
       }
       const room = rooms.get(code);
@@ -152,7 +161,7 @@ export const setupSocketServer = (io: Server) => {
           socket.emit("joined_room", {
             success: true,
             roomCode: room.roomCode,
-            players: Array.from(room.players.values()),
+            players: roomRoster(room),
             settings: room.settings,
             isHost: room.hostId === socket.id,
             playerId: socket.id,
@@ -160,6 +169,7 @@ export const setupSocketServer = (io: Server) => {
             status: room.status,
           });
           emitRoomUpdate(io, code);
+          if(room.results) socket.emit("race_finish",{results:room.results});
           return;
         }
       }
@@ -172,7 +182,14 @@ export const setupSocketServer = (io: Server) => {
         socket.emit("error", "Race already in progress");
         return;
       }
-      const name = sanitizePlayerName(data?.playerName);
+      const baseName = sanitizePlayerName(data?.playerName);
+      let name = baseName;
+      let suffix = 2;
+      const names = new Set([...room.players.values()].map(player => player.name.toLowerCase()));
+      while (names.has(name.toLowerCase())) {
+        const label = " " + suffix++;
+        name = baseName.slice(0, 20 - label.length) + label;
+      }
       socket.join(code);
       playerRooms.set(socket.id, code);
       const player: PlayerState = {
@@ -202,14 +219,14 @@ export const setupSocketServer = (io: Server) => {
       socket.emit("joined_room", {
         success: true,
         roomCode: room.roomCode,
-        players: Array.from(room.players.values()),
+        players: roomRoster(room),
         settings: room.settings,
         isHost: false,
         playerId: socket.id,
         hostId: room.hostId,
         status: room.status,
       });
-      socket.to(code).emit("player_joined", player);
+      socket.to(code).emit("player_joined", publicPlayer(player));
     });
 
     socket.on("leave_room", () => {
@@ -263,38 +280,21 @@ export const setupSocketServer = (io: Server) => {
       const room = rooms.get(roomCode);
       if (!room || room.status !== "racing") return;
       const player = room.players.get(socket.id);
-      if (!player) return;
+      if (!player || player.finished) return;
       const update = clampPlayerUpdate(data);
-      if (!update) return;
-      if (!isPlausibleMovement(player.position, update.position, player.currentLap, update.currentLap)) {
-        log(socket.id, roomCode, `rejected implausible update (lap ${player.currentLap}->${update.currentLap})`);
-        // Resync cheater/desynced client with authoritative snapshot.
-        socket.emit("game_state", {
-          players: { [player.id]: { ...player } },
-          raceTime: (Date.now() - room.raceStartTime) / 1000,
-          raceStatus: room.status,
-        });
-        return;
-      }
-      Object.assign(player, update, { lastUpdateAt: Date.now() });
-      if (update.currentLap > room.settings.laps && !player.finished) {
-        player.finished = true;
-        player.finishTime = (Date.now() - room.raceStartTime) / 1000;
-        const everyoneFinished = Array.from(room.players.values()).every((p) => p.finished);
-        if (everyoneFinished) {
-          room.status = "finished";
-          if (room.tickInterval) {
-            clearInterval(room.tickInterval);
-            room.tickInterval = null;
-          }
-          io.to(roomCode).emit("race_finish", { results: calculateRaceResults(room) });
-          schedulePostRaceCleanup(io, room);
-        }
-      }
-      room.players.set(socket.id, player);
-      void broadcastGameState;
+      const now=Date.now();
+      if (!update || !acceptPose(room,player,update,now)) return;
+      const previous=player.position;
+      const {position,rotation,velocity,steering,throttle,brake,nitro}=update;
+      Object.assign(player,{position,rotation,velocity,steering,throttle,brake,nitro,lastUpdateAt:now});
+      advanceGate(room,player,previous,now);
     });
 
+    socket.on("request_rematch",()=>{
+      if(!allowRaceAction(socket.id)) return;
+      const room=rooms.get(playerRooms.get(socket.id)??"");
+      if(room?.status==="finished" && room.hostId===socket.id) rematch(io,room);
+    });
     socket.on("chat_message", (data: { roomCode?: unknown; message?: unknown }) => {
       if (!allowChat(socket.id)) {
         socket.emit("error", "Chat rate limit exceeded");
@@ -308,6 +308,7 @@ export const setupSocketServer = (io: Server) => {
       if (!player) return;
       const message = sanitizeChatMessage(data?.message);
       if (!message) return;
+      room.activityAt=Date.now();
       io.to(roomCode).emit("chat_message", {
         playerId: socket.id,
         playerName: player.name,
