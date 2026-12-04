@@ -20,6 +20,7 @@ const barlowCondensed = localFont({
     { path: "../../node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-600-normal.woff2", weight: "600" },
     { path: "../../node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-700-normal.woff2", weight: "700" },
     { path: "../../node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-900-normal.woff2", weight: "900" },
+    { path: "../../node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-700-italic.woff2", weight: "700", style: "italic" },
   ],
   variable: "--font-barlow-condensed",
 });
@@ -67,5 +68,3 @@ export default function RootLayout({ children }: RootLayoutProps) {
     </html>
   );
 }
-
-

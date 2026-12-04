@@ -1,21 +1,22 @@
 @import "tailwindcss";
+@import "./design.css";
 
 :root {
-  --background: #0a0a0a;
-  --foreground: #ededed;
-  --card: #111111;
-  --card-foreground: #f0f0f0;
-  --primary: #00f0ff;
+  --background: var(--bg);
+  --foreground: var(--text);
+  --card: var(--surface-1);
+  --card-foreground: var(--text);
+  --primary: var(--accent);
   --primary-glow: #00f0ff40;
   /* Readable body/label purple. The old #ff00ff80 rendered as a dark purple
      on the black background (≈2:1 contrast); this keeps the neon identity
      while clearing WCAG AA/AAA for text. */
-  --secondary: #e6b8ff;
-  --accent: #ff00ff;
+  --secondary: var(--text-dim);
+
   --accent-glow: #ff00ff40;
-  --border: #222222;
-  --input: #1a1a1a;
-  --ring: #00f0ff;
+  --border: var(--line);
+  --input: var(--surface-2);
+  --ring: var(--accent);
   --radius: 0.5rem;
 }
 
