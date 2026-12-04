@@ -101,6 +101,7 @@ try {
     for (const [width, height] of [[1440, 900], [390, 844]]) {
       await page.setViewportSize({ width, height });
       await page.screenshot({ path: path.join(root, width + "x" + height, "results-finished.png"), fullPage: true, style });
+      console.log(width + "x" + height, "results-finished");
     }
     await page.close();
   }

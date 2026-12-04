@@ -56,3 +56,15 @@ Headed Edge 158, Intel UHD Graphics 620, Low at 640×400, same Cannon drivetrain
 | 20 s | 0.5 km/h | 0.0 km/h |
 
 Both cars reached their configured caps before leaving the straight. Later samples include travel beyond the straight and barrier contact. Run `node scripts/measure-straight.mjs` against the development server to reproduce.
+
+### Hardware collision regression
+
+The original conservative physics controller remains in the regression suite for ordered checkpoints, lane bounds, barrier impacts and R recovery. All six cases passed on the Intel UHD Graphics 620 run with the optimized wall colliders.
+
+| Circuit | Conservative regression lap | Peak in wall run | Observed minimum chassis height |
+| --- | ---: | ---: | ---: |
+| Neon Tokyo | 102.1 s | 93.2 km/h | 0.96 m |
+| Dubai Highway | 90.9 s | 93.3 km/h | 0.96 m |
+| Monaco Coast | 101.3 s | 93.2 km/h | 0.96 m |
+
+The regression and faster controller use separate benchmark profiles. The faster lap target applies to the profile reported above.

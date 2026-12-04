@@ -18,8 +18,10 @@ The test compares the spectator's rendered car to the position interpolated from
 
 | Driver | Comparable frames | P95 error | Maximum error |
 | --- | ---: | ---: | ---: |
-| Host | 102 | 0.53 m | 2.49 m |
-| Guest | 88 | 0.83 m | 2.11 m |
+| Host, isolated run | 102 | 0.53 m | 2.49 m |
+| Guest, isolated run | 88 | 0.83 m | 2.11 m |
+| Host, regression run | 145 | 0.47 m | 2.18 m |
+| Guest, regression run | 137 | 0.74 m | 1.20 m |
 
 The assertion is P95 under 1.5 m in each direction. Live wide-area jitter and the cold-start behavior still need to be measured against the deployed branch.
 
