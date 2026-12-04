@@ -9,6 +9,7 @@
     "lint": "eslint src/ && tsc --noEmit",
     "lint:fix": "eslint src/ --fix",
     "typecheck": "tsc --noEmit",
+    "render-track-thumbs": "node scripts/render-track-thumbs.mjs",
     "assets:check": "node scripts/check-assets.cjs",
     "test:smoke": "npx tsx scripts/smoke.ts",
     "test:mp": "npm run server:build && npx tsx scripts/mp-integration.ts",

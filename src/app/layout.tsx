@@ -29,23 +29,23 @@ const SITE_URL = "https://gt-umber-alpha.vercel.app";
 
 export const metadata: Metadata = {
   title: "Velocity Nexus | Browser Racing",
-  description: "A focused browser racing game with readable circuits, responsive handling, and online rooms.",
+  description: "Browser racing with solo runs and online rooms.",
   keywords: ["3D racing", "supercar", "multiplayer", "WebGL", "game", "racing", "three.js"],
   metadataBase: new URL(SITE_URL),
   alternates: { canonical: SITE_URL },
   openGraph: {
     title: "Velocity Nexus | Browser Racing",
-    description: "Pick a car, learn the circuit, and chase a better lap. 6 cars, 3 tracks, online rooms for up to 8 racers.",
+    description: "Race solo, track lap times, or join a room with friends.",
     url: SITE_URL,
     siteName: "Velocity Nexus",
-    images: [{ url: "/tracks/neon-tokyo.jpg", width: 1200, height: 630, alt: "Velocity Nexus — browser racing" }],
+    images: [{ url: "/tracks/neon-tokyo.jpg", width: 1600, height: 900, alt: "Velocity Nexus — browser racing" }],
     locale: "en_US",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
     title: "Velocity Nexus | Browser Racing",
-    description: "A focused browser racer built around clean handling, readable tracks, and real competition.",
+    description: "Browser racing with solo runs and online rooms.",
     images: ["/tracks/neon-tokyo.jpg"],
   },
 };

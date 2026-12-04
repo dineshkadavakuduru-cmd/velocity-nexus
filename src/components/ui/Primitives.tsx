@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 import type { ComponentProps, ReactNode } from "react";
 
 type Tone = "primary" | "secondary" | "quiet";
@@ -41,12 +44,23 @@ export function StatBar({ label, value, max, display }: { label: string; value: 
 }
 
 export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
-  return <div className="vn-modal" onClick={(event) => { if (event.currentTarget === event.target) onClose(); }}>
-    <Panel role="dialog" aria-modal="true" aria-label={title} className="vn-modal-body">
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const node = dialog.current;
+    const previous = document.activeElement;
+    node?.showModal();
+    return () => {
+      node?.close();
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    };
+  }, []);
+  return <dialog ref={dialog} className="vn-dialog" aria-label={title}
+    onCancel={event => { event.preventDefault(); onClose(); }}>
+    <Panel className="vn-stack">
       <header className="vn-row"><h2>{title}</h2><Button autoFocus tone="quiet" onClick={onClose}>Close</Button></header>
       {children}
     </Panel>
-  </div>;
+  </dialog>;
 }
 
 export function Toast({ children, danger = false }: { children: ReactNode; danger?: boolean }) {

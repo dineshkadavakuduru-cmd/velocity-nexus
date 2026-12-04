@@ -1,10 +1,9 @@
-﻿"use client";
+"use client";
 
 import { useRef, useEffect, useMemo } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useSpring } from "motion/react";
 import { useGameStore } from "@/stores/gameStore";
-import { GAME_CONSTANTS, COLORS } from "@/lib/constants";
 import * as THREE from "three";
 
 type CameraMode = "chase" | "cockpit" | "cinematic";

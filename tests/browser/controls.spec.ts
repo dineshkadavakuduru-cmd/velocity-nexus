@@ -101,18 +101,30 @@ test("Medium, High and Ultra turn on renderer shadows and Low leaves them off", 
   await expect.poll(async () => (await readRace(page))?.shadows).toBe(true);
 });
 
-for (const [route, name, key] of [
-  ["/garage", "Phantom GT", "Enter"],
-  ["/tracks", "Neon Tokyo", "Space"],
-] as const) {
-  test(route + " card is reachable and selectable with " + key, async ({ page }) => {
-    await page.goto(route);
-    const card = page.getByRole("button", { name: new RegExp(name, "i") }).first();
-    await expect(card).toBeVisible();
-    await page.keyboard.press("Tab");
-    if (!await card.evaluate((node) => document.activeElement === node)) await page.keyboard.press("Tab");
-    await expect(card).toBeFocused();
-    await page.keyboard.press(key);
-    await expect(page).toHaveURL(/\/race\?mode=single/);
-  });
-}
+test("garage car selection works with the keyboard", async ({ page }) => {
+  await page.goto("/garage");
+  const car = page.getByRole("button", { name: "ROSSO CORSA", exact: true });
+  await expect(car).toBeVisible();
+  for (let step = 0; step < 26 && !await car.evaluate(node => node === document.activeElement); step++) await page.keyboard.press("Tab");
+  await expect(car).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "ROSSO CORSA", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Select", exact: true }).press("Enter");
+  await expect(page.getByText("Selected", { exact: true })).toBeVisible();
+});
+
+test("track selection works with the keyboard and applies weather and time", async ({ page }) => {
+  await page.goto("/tracks");
+  const card = page.getByRole("button", { name: "NEON TOKYO", exact: true });
+  await page.getByLabel("Weather").first().selectOption("fog");
+  await page.getByLabel("Time").first().selectOption("dawn");
+  await expect(card).toBeVisible();
+  for (let step = 0; step < 20 && !await card.evaluate(node => node === document.activeElement); step++) await page.keyboard.press("Tab");
+  await expect(card).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(page).toHaveURL(/\/race\?mode=single/);
+  await expect.poll(() => page.evaluate(() => {
+    const race = (window as Window & { __vn?: { weather: string; timeOfDay: string } }).__vn;
+    return [race?.weather, race?.timeOfDay];
+  }), { timeout: 30_000 }).toEqual(["fog", "dawn"]);
+});

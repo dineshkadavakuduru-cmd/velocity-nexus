@@ -1,15 +1,17 @@
-﻿"use client";
+"use client";
 
 import { useRef, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
 import { useBox } from "@react-three/cannon";
+import { courseRadius } from "@/lib/course";
 import { TRACK_CONFIGS } from "@/lib/constants";
 import { TrackConfig } from "@/types";
 import * as THREE from "three";
 
 interface TrackProps {
   trackId?: string;
+  timeOfDay?: TrackConfig["timeOfDay"];
   playerRef?: React.RefObject<THREE.Object3D | null>;
   onCheckpoint?: (index: number) => void;
 }
@@ -41,7 +43,7 @@ export const Checkpoint = ({ position, index, playerRef, onComplete }: Checkpoin
   return (
     <mesh ref={checkpointRef} position={position} rotation={[0, Math.atan2(-position[2], position[0]), 0]}>
       <torusGeometry args={[3, 0.08, 8, 32]} />
-      <meshBasicMaterial color={index === 0 ? "#f59e0b" : "#64d8ff"} transparent opacity={0.45} />
+      <meshBasicMaterial color={index === 0 ? "#D8A657" : "#9A978F"} transparent opacity={0.45} />
     </mesh>
   );
 };
@@ -95,7 +97,7 @@ export const TrackBarriers = ({
 };
 
 const TrackRoad = ({ track }: { track: TrackConfig }) => {
-  const radius = Math.hypot(track.checkpoints[0].x, track.checkpoints[0].z);
+  const radius = courseRadius(track);
   const asphalt = useTexture("/textures/road-asphalt.jpg");
   return (
     <group rotation={[-Math.PI / 2, 0, 0]}>
@@ -144,6 +146,7 @@ export const StartLine = ({
 
 export const Track = ({
   trackId = "neon-tokyo",
+  timeOfDay,
   playerRef,
   onCheckpoint,
 }: TrackProps) => {
@@ -161,7 +164,7 @@ export const Track = ({
 
   return (
     <group>
-      <TrackRoad track={track} />
+      <TrackRoad track={timeOfDay ? { ...track, timeOfDay } : track} />
       <StartLine positions={[[start.x, 0, start.z]]} />
       <TrackBarriers trackBounds={trackBounds} />
       {checkpoints.map((position, index) => (
@@ -178,5 +181,3 @@ export const Track = ({
 };
 
 export default Track;
-
-

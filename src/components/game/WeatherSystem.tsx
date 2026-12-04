@@ -1,8 +1,7 @@
-﻿"use client";
+"use client";
 
 import { useRef, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
-import { COLORS } from "@/lib/constants";
 import * as THREE from "three";
 
 export const WeatherSystem = ({
@@ -12,6 +11,7 @@ export const WeatherSystem = ({
   weather?: "clear" | "rain" | "fog" | "storm";
   timeOfDay?: "day" | "night" | "sunset" | "dawn";
 }) => {
+  const positions = useRef<THREE.BufferAttribute>(null);
   const rainCount = weather === "storm" ? 2000 : weather === "rain" ? 1000 : 0;
   const rainPositions = useMemo(() => {
     return new Float32Array(
@@ -33,6 +33,7 @@ export const WeatherSystem = ({
           rainPositions[i * 3 + 2] = Math.random() * 200 - 100;
         }
       }
+      if (positions.current) positions.current.needsUpdate = true;
     }
   });
 
@@ -55,6 +56,7 @@ export const WeatherSystem = ({
         <points>
           <bufferGeometry attach="geometry">
             <bufferAttribute
+              ref={positions}
               attach="attributes-position"
               args={[rainPositions, 3]}
             />
@@ -122,5 +124,3 @@ export const SkyEnvironment = ({
 };
 
 export default WeatherSystem;
-
-

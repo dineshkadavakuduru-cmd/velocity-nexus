@@ -27,6 +27,9 @@ test("invite prefills Join and only the host starts the ready room", async ({ pa
     await hostStart.click();
     await expect(page).toHaveURL(/\/race\?mode=multiplayer/, { timeout: 15_000 });
     await expect(guest).toHaveURL(/\/race\?mode=multiplayer/, { timeout: 15_000 });
+    await Promise.all([page, guest].map(driver =>
+      expect(driver.getByRole("img", { name: /course map$/i })).toBeVisible({ timeout: 30_000 })
+    ));
   } finally {
     await guestContext.close();
   }
@@ -41,8 +44,8 @@ test("manual Retry connects after a transport outage and lets the user create a 
   });
 
   await page.goto("/lobby");
-  await expect(page.getByRole("button", { name: "Waiting for server" })).toBeDisabled();
-  await expect(page.getByText("Reconnecting...", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: /Waiting for server/i })).toBeDisabled();
+  await expect(page.getByText(/Waking the server/)).toBeVisible({ timeout: 15_000 });
 
   const manualAttempt = page.waitForEvent("console", {
     predicate: (message) => message.text() === "[Socket] Connection state: CONNECTING",
@@ -53,4 +56,25 @@ test("manual Retry connects after a transport outage and lets the user create a 
   await expect(page.getByText("Connected to multiplayer server", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Create race" }).click();
   await expect(page.getByRole("button", { name: "Copy code" })).toBeVisible();
+});
+
+test("first connection gives the sleeping server a full 75 seconds", async ({ page }) => {
+  await page.route("**/socket.io/**", route => route.abort());
+  await page.routeWebSocket("**/socket.io/**", socket => socket.close());
+  await page.clock.install();
+  const attempted = page.waitForEvent("console", {
+    predicate: message => message.text() === "[Socket] Connection state: CONNECTING",
+  });
+  await page.goto("/lobby");
+  await attempted;
+  await page.clock.fastForward(4100);
+  await expect(page.getByText(/Waking the server/)).toBeVisible();
+  await expect(page.getByLabel("Elapsed connection time")).toContainText("s elapsed");
+  const firstElapsed = await page.getByLabel("Elapsed connection time").textContent();
+  await page.clock.fastForward(66_000);
+  await expect(page.getByLabel("Elapsed connection time")).not.toHaveText(firstElapsed ?? "");
+  await expect(page.getByText(/Waking the server/)).toBeVisible();
+  await expect(page.getByText("Multiplayer server unavailable")).toHaveCount(0);
+  await page.clock.fastForward(6000);
+  await expect(page.getByText("Multiplayer server unavailable")).toBeVisible();
 });

@@ -37,7 +37,10 @@ function RaceSession({ mode, quality, debug }: {
   const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
-    if (mode === "single") useGameStore.getState().resetRace();
+    if (mode === "single") {
+      useGameStore.getState().resetRace();
+      useGameStore.getState().setCameraMode(useSettingsStore.getState().cameraMode);
+    }
     // ?quality= link param seeds the persisted setting on first load.
     setIsReady(true);
   }, [mode]);

@@ -1,9 +1,9 @@
-﻿"use client";
+"use client";
 
 import { useRef, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGameStore } from "@/stores/gameStore";
-import { COLORS } from "@/lib/constants";
+import { SCENE_PALETTE } from "@/lib/constants";
 import * as THREE from "three";
 import { useTexture } from "@react-three/drei";
 
@@ -221,7 +221,7 @@ const SparkParticles = ({
           sizeAttenuation={true}
           transparent
           opacity={1}
-          color={COLORS.accent}
+          color={SCENE_PALETTE.accent}
           depthWrite={false}
         />
       </points>
@@ -303,7 +303,7 @@ const NitroFlames = ({
           transparent
           alphaTest={0.01}
           depthWrite={false}
-          color={COLORS.accent}
+          color={SCENE_PALETTE.accent}
           toneMapped={false}
         />
       </points>

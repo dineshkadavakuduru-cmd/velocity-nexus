@@ -15,7 +15,6 @@
     --danger: #E5484D;
     --hud-surface: rgb(10 10 11 / 55%);
     --ease: cubic-bezier(.2,.8,.2,1);
-    --chamfer: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%);
   }
 
   body { font-variant-numeric: tabular-nums; }
@@ -56,7 +55,7 @@
 .vn-page h3 { font-size: 1.65rem; }
 .vn-label { color: var(--text-dim); font: 500 .75rem/1.4 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
 
-.vn-button, .vn-panel, .vn-hud-block { position: relative; isolation: isolate; --cut: 10px; }
+.vn-button, .vn-panel, .vn-hud-block { position: relative; isolation: isolate; --cut: 10px; --chamfer: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%); }
 .vn-button::before, .vn-panel::before, .vn-hud-block::before {
   position: absolute; inset: 0; z-index: -2; content: ""; background: var(--edge, var(--line)); clip-path: var(--chamfer); border-radius: 4px;
 }

@@ -1,34 +1,24 @@
-﻿"use client";
+"use client";
 
 import { Suspense, useRef, useEffect, useCallback, useState } from "react";
-import { Canvas, useThree } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Physics } from "@react-three/cannon";
 import { Stats } from "@react-three/drei";
-import { motion, AnimatePresence } from "motion/react";
 import * as THREE from "three";
 
-import { Vehicle, Track, CameraController, PostProcessing, OpponentVehicle, AIVehicle, ParticleEffects, WeatherSystem, SpeedLines, TrailEffect, TouchControls, QualityPanel } from "@/components/game";
+import { Vehicle, Track, CameraController, PostProcessing, OpponentVehicle, AIVehicle, ParticleEffects, WeatherSystem, TrailEffect, QualityPanel } from "@/components/game";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { isWebGLAvailable, WEBGL_FALLBACK_MESSAGE } from "@/lib/webgl";
 import LoadingScreen from "@/components/screens/LoadingScreen";
-import {
-  SpeedGauge,
-  PositionIndicator,
-  LapCounter,
-  NitroBar,
-  DamageIndicator,
-  CountdownOverlay,
-  Minimap,
-  NeonText,
-  MultiplayerStatusBanner,
-  LatencyIndicator,
-} from "@/components/ui";
+import { ActionLink, Button, Modal, Panel, Toast } from "@/components/ui/Primitives";
+import { RaceHud } from "./RaceHud";
+import { readBest, saveBest } from "@/lib/course";
 import { useGameStore } from "@/stores/gameStore";
 import { useLobbyStore } from "@/stores/lobbyStore";
 import { useMultiplayer } from "@/hooks/useMultiplayer";
-import { initAudio, setAudioPaused, disposeAudio, unlockAudioOnGesture } from "@/lib/audio";
+import { initAudio, setAudioPaused, disposeAudio, unlockAudioOnGesture, setMasterVolume } from "@/lib/audio";
 import { useGameLoop, useCountdown, useRaceTimer } from "@/hooks/useGameLoop";
-import { CAR_CONFIGS, TRACK_CONFIGS, COLORS } from "@/lib/constants";
+import { CAR_CONFIGS, TRACK_CONFIGS, CAMERA_MODES } from "@/lib/constants";
 import { PlayerState, QualityPreset } from "@/types";
 
 const GameScene = ({
@@ -50,12 +40,14 @@ const GameScene = ({
 }) => {
   const { gl, scene } = useThree();
   const vehicleRef = useRef<THREE.Object3D | null>(null);
-  const { localPlayerId, selectedCarId, selectedTrackId, cameraMode, isPaused, players, speedKmh } = useGameStore();
+  const { localPlayerId, selectedCarId, selectedTrackId, cameraMode, isPaused, players, raceConditions } = useGameStore();
   const roomSettings = useLobbyStore((s) => s.settings);
   const roomPlayers = useLobbyStore((s) => s.players);
   const trackId = mode === "multiplayer" ? roomSettings.trackId : selectedTrackId;
   const trackConfig = TRACK_CONFIGS.find((t) => t.id === trackId) ?? TRACK_CONFIGS[0];
   const laps = mode === "multiplayer" ? roomSettings.laps : trackConfig.laps;
+  const conditions = mode === "multiplayer" ? roomSettings : raceConditions?.trackId === trackId ? raceConditions : trackConfig;
+  const { weather, timeOfDay } = conditions;
   const carId = mode === "multiplayer" ? roomSettings.carId : selectedCarId;
   const remotePlayers = Object.values(players).filter((player) => player.id && player.id !== localPlayerId);
   const start = trackConfig.checkpoints[0];
@@ -64,6 +56,27 @@ const GameScene = ({
   const lane = mode === "multiplayer" ? Math.max(0, roomPlayers.findIndex((player) => player.id === localPlayerId)) : 0;
   const spawn: [number, number, number] = [start.x + 5 + 5 * (lane % 4), 0.95, start.z + Math.floor(lane / 4) * 3];
 
+  function soloRank(cleared: number, position: THREE.Vector3) {
+    const nextGate = trackConfig.checkpoints[cleared % trackConfig.checkpoints.length];
+    const distanceToNext = (point: THREE.Vector3) => Math.hypot(point.x - nextGate.x, point.z - nextGate.z);
+    const localDistance = distanceToNext(position);
+    return 1 + scene.getObjectsByProperty("name", "ai-vehicle").filter(rival => {
+      const gates = rival.userData.checkpointsPassed ?? 0;
+      return gates > cleared || (gates === cleared && distanceToNext(rival.position) < localDistance);
+    }).length;
+  }
+
+  const lastRankUpdate = useRef(-1);
+  useFrame(() => {
+    const state = useGameStore.getState();
+    if (mode !== "single" || state.isPaused || state.raceStatus !== "racing" || !vehicleRef.current ||
+        state.raceTime - lastRankUpdate.current < .2) return;
+    lastRankUpdate.current = state.raceTime;
+    const cleared = (state.currentLap - 1) * state.totalCheckpoints + state.checkpoint;
+    const rank = soloRank(cleared, vehicleRef.current.position);
+    if (rank !== state.position) state.setPosition(rank);
+  });
+
   const onCheckpoint = useCallback((index: number) => {
     const state = useGameStore.getState();
     if (state.raceStatus !== "racing" || state.isPaused || state.currentLap > state.totalLaps) return;
@@ -71,13 +84,18 @@ const GameScene = ({
 
     const crossedFinish = index === 0 && state.checkpoint === state.totalCheckpoints;
     const lap = state.currentLap + Number(crossedFinish);
+    const previousBest = readBest(trackId, weather, timeOfDay);
+    state.recordTiming(index, previousBest);
+    if (crossedFinish && state.lapStartedAt !== null) {
+      saveBest(trackId, weather, timeOfDay, state.raceTime - state.lapStartedAt);
+    }
     if (lap > state.totalLaps && mode === "single") {
-      state.setRaceResults([{ id: "local", name: "You", finishTime: state.raceTime, position: 1 }]);
+      state.setRaceResults([{ id: "local", name: "You", finishTime: state.raceTime, position: state.position }]);
       state.setRaceStatus("finished");
       return;
     }
     state.setLapData(lap, index + 1, state.totalCheckpoints);
-  }, [mode]);
+  }, [mode, trackId, weather, timeOfDay]);
 
   useEffect(() => {
     gl.toneMapping = THREE.ACESFilmicToneMapping;
@@ -102,6 +120,8 @@ const GameScene = ({
       get postProcessing() { return postEnabled && quality !== "Low"; },
       get raceStatus() { return useGameStore.getState().raceStatus; },
       get raceTime() { return useGameStore.getState().raceTime; },
+      get weather() { return weather; },
+      get timeOfDay() { return timeOfDay; },
       get position() { return vehicleRef.current?.position.toArray() ?? null; },
       get aiPositions() {
         return scene.getObjectsByProperty("name", "ai-vehicle").map((vehicle) => vehicle.position.toArray());
@@ -112,7 +132,7 @@ const GameScene = ({
     return () => {
       if (auditWindow.__vn === telemetry) delete auditWindow.__vn;
     };
-  }, [debug, gl, postEnabled, quality, scene]);
+  }, [debug, gl, postEnabled, quality, scene, weather, timeOfDay]);
 
   const handlePhysicsReady = useCallback(() => {
     const game = useGameStore.getState();
@@ -127,18 +147,18 @@ const GameScene = ({
 
   return (
     <>
-      <WeatherSystem weather={trackConfig.weather} timeOfDay={trackConfig.timeOfDay} />
+      <WeatherSystem weather={weather} timeOfDay={timeOfDay} />
 
-      <ambientLight intensity={trackConfig.timeOfDay === "night" ? 0.2 : 0.5} />
+      <ambientLight intensity={timeOfDay === "night" ? 0.2 : 0.5} />
       <directionalLight
         position={[10, 20, 10]}
-        intensity={trackConfig.timeOfDay === "night" ? 0.8 : 1.5}
+        intensity={timeOfDay === "night" ? 0.8 : 1.5}
         castShadow={shadowsEnabled && quality !== "Low"}
         shadow-mapSize={[2048, 2048]}
       />
 
       <Physics isPaused={isPaused}>
-         <Track trackId={trackConfig.id} playerRef={vehicleRef} onCheckpoint={onCheckpoint} />
+         <Track trackId={trackConfig.id} timeOfDay={timeOfDay} playerRef={vehicleRef} onCheckpoint={onCheckpoint} />
 
         {(mode === "single" || (localPlayerId && roomPlayers.length > 0)) && (
           <Vehicle
@@ -176,7 +196,6 @@ const GameScene = ({
       <CameraController playerRef={vehicleRef} cameraMode={cameraMode} />
 
       <ParticleEffects playerRef={vehicleRef} quality={quality} />
-      <SpeedLines speed={speedKmh} quality={quality} />
       <TrailEffect playerRef={vehicleRef} enabled={quality !== "Low"} />
 
       <PostProcessing enabled={postEnabled && quality !== "Low"} bloom={bloomEnabled} quality={quality} />
@@ -197,25 +216,16 @@ export const GameCanvas = ({
   quality: qualityProp = "High",
   debug = false,
 }: GameCanvasProps) => {
-  const speedKmh = useGameStore((s) => s.speedKmh);
-  const rpm = useGameStore((s) => s.rpm);
-  const gear = useGameStore((s) => s.gear);
-  const nitroLevel = useGameStore((s) => s.nitroLevel);
-  const nitro = useGameStore((s) => s.nitro);
-  const damage = useGameStore((s) => s.damage);
-  const position = useGameStore((s) => s.position);
-  const raceTime = useGameStore((s) => s.raceTime);
-  const raceStatus = useGameStore((s) => s.raceStatus);
-  const countdown = useGameStore((s) => s.countdown);
-  const totalLaps = useGameStore((s) => s.totalLaps);
-  const currentLap = useGameStore((s) => s.currentLap);
-  const checkpoint = useGameStore((s) => s.checkpoint);
-  const totalCheckpoints = useGameStore((s) => s.totalCheckpoints);
-  const raceResults = useGameStore((s) => s.raceResults);
-  const localPlayerId = useGameStore((s) => s.localPlayerId);
-  const players = useGameStore((s) => s.players);
-  const isPaused = useGameStore((s) => s.isPaused);
-  const driftPoints = useGameStore((s) => s.driftPoints);
+  const raceStatus = useGameStore(state => state.raceStatus);
+  const raceResults = useGameStore(state => state.raceResults);
+  const isPaused = useGameStore(state => state.isPaused);
+  const selectedTrack = useGameStore(state => state.selectedTrackId);
+  const selectedCar = useGameStore(state => state.selectedCarId);
+  const roomSettings = useLobbyStore(state => state.settings);
+  const track = TRACK_CONFIGS.find(config => config.id === (mode === "multiplayer" ? roomSettings.trackId : selectedTrack)) ?? TRACK_CONFIGS[0];
+  const car = CAR_CONFIGS.find(config => config.id === (mode === "multiplayer" ? roomSettings.carId : selectedCar)) ?? CAR_CONFIGS[0];
+  const volume = useSettingsStore(state => state.volume);
+  const muted = useSettingsStore(state => state.isMuted);
 
   // URL param wins on first load, then the persisted settings store owns it.
   const storedQuality = useSettingsStore((s) => s.quality);
@@ -262,26 +272,31 @@ export const GameCanvas = ({
     return () => setAudioPaused(false);
   }, [isPaused]);
 
-  // Camera: C cycles chase -> cockpit -> cinematic. Pause: Escape toggles.
+  useEffect(() => { setMasterVolume(muted ? 0 : volume); }, [muted, volume]);
+
+  // Escape closes the active race panel before it toggles pause.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat) return;
       if (e.code === "KeyC") {
         const gs = useGameStore.getState();
-        const order = ["chase", "cockpit", "cinematic"] as const;
+        const order = CAMERA_MODES;
         const next = order[(order.indexOf(gs.cameraMode as (typeof order)[number]) + 1) % order.length];
         gs.setCameraMode(next);
       }
+      if (e.code === "Escape" && useGameStore.getState().isPaused) return;
+      if (e.code === "Escape" && showQuality) { e.preventDefault(); setShowQuality(false); return; }
       if (e.code === "Escape" && mode === "single" && sceneReady) {
         const gs = useGameStore.getState();
         if (gs.raceStatus === "racing" || gs.raceStatus === "countdown") {
-          gs.setPaused(!gs.isPaused);
+          e.preventDefault();
+          gs.setPaused(true);
         }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mode, sceneReady]);
+  }, [mode, sceneReady, showQuality]);
 
   const multiplayer = useMultiplayer(mode === "multiplayer");
   const { sendPlayerUpdate } = multiplayer;
@@ -313,61 +328,24 @@ export const GameCanvas = ({
     }
   }, [subscribeFixed, mode, sendPlayerUpdate, sceneReady]);
 
-  const totalPlayers = mode === "single" ? 6 : (multiplayer.players ? Object.keys(multiplayer.players).length : 1);
-
-  const trackBounds = {
-    minX: -80,
-    maxX: 80,
-    minZ: -80,
-    maxZ: 80,
-  };
-
-  const minimapPlayers = Object.entries(players).map(([id, p]) => ({
-    id,
-    name: p.name || id,
-    position: p.position || { x: 0, y: 0, z: 0 },
-    color: p.color,
-    isLocal: id === localPlayerId,
-    finished: p.finished,
-  }));
+  const totalPlayers = mode === "single" ? 6 : Math.max(1, Object.keys(multiplayer.players).length);
 
   if (webGLok === false || glError) {
-    return (
-      <div className="relative w-full h-screen flex items-center justify-center bg-background px-6">
-        <div className="max-w-lg text-center rounded-2xl p-8" style={{ border: `1px solid ${COLORS.border}`, background: COLORS.cardBg }}>
-          <h1 className="text-2xl font-display font-bold mb-3" style={{ color: COLORS.accent }}>
-            {WEBGL_FALLBACK_MESSAGE}
-          </h1>
-          <p className="text-secondary text-sm mb-2">
-            {glError ?? "WebGL is unavailable on this browser or device."}
-          </p>
-          <ul className="text-secondary text-sm text-left list-disc pl-6 mb-6 space-y-1">
-            <li>Use a recent version of Chrome, Edge, Firefox, or Safari.</li>
-            <li>Enable hardware acceleration in your browser settings.</li>
-            <li>Update your GPU drivers.</li>
-            <li>Disable aggressive privacy / WebGL-blocking extensions for this site.</li>
-          </ul>
-          <button
-            onClick={() => window.location.reload()}
-            className="px-6 py-2 rounded-xl font-display font-bold"
-            style={{ border: `1px solid ${COLORS.primary}`, color: COLORS.primary }}
-          >
-            RETRY
-          </button>
-        </div>
-      </div>
-    );
+    return <main className="vn-load">
+      <Panel className="vn-stack">
+        <h1>{WEBGL_FALLBACK_MESSAGE}</h1>
+        <p>{glError ?? "Enable WebGL or use a browser with hardware acceleration."}</p>
+        <div className="vn-actions"><Button onClick={() => window.location.reload()}>Retry</Button><ActionLink href="/garage">Garage</ActionLink></div>
+      </Panel>
+    </main>;
   }
-
-  if (webGLok === null) {
-    return <LoadingScreen progress={20} label="Checking graphics support" />;
-  }
+  if (webGLok === null) return <LoadingScreen label="Checking graphics support" />;
 
   const dpr: [number, number] =
     quality === "Low" ? [0.5, 1] : quality === "Medium" ? [0.75, 1.5] : [1, 2];
 
   return (
-    <div className="relative w-full h-screen">
+    <div className="vn-race">
       <Canvas
         camera={{ position: [0, 5, 15], fov: 70 }}
         dpr={dpr}
@@ -388,204 +366,30 @@ export const GameCanvas = ({
         </Suspense>
       </Canvas>
 
-      {sceneReady && raceStatus === "countdown" && <CountdownOverlay count={countdown} />}
-      {!sceneReady && <LoadingScreen progress={80} label="Preparing race physics" />}
-
-      {/* Clear in-game signal when the multiplayer server drops or wakes up. */}
-      <MultiplayerStatusBanner visible={mode === "multiplayer"} />
-
-      {/* Realtime round-trip indicator (multiplayer only). */}
-      {mode === "multiplayer" && <LatencyIndicator className="fixed bottom-4 right-4 z-[80]" />}
-
-      {/* Quality + pause controls */}
-      <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[80] flex gap-2">
-        <button
-          onClick={() => setShowQuality((v) => !v)}
-          className="px-4 py-1 rounded-full text-xs font-display font-bold"
-          style={{ background: "rgba(0,0,0,0.65)", border: `1px solid ${COLORS.border}`, color: COLORS.textPrimary }}
-        >
-          QUALITY: {quality.toUpperCase()}
-        </button>
-        {mode === "single" && sceneReady && (raceStatus === "racing" || raceStatus === "countdown") && (
-          <button
-            onClick={() => useGameStore.getState().setPaused(!isPaused)}
-            className="px-4 py-1 rounded-full text-xs font-display font-bold"
-            style={{ background: "rgba(0,0,0,0.65)", border: `1px solid ${COLORS.border}`, color: COLORS.textPrimary }}
-          >
-            {isPaused ? "RESUME" : "PAUSE"}
-          </button>
-        )}
+      {sceneReady ? <RaceHud track={track} field={totalPlayers} maxRpm={car.maxRpm} online={mode === "multiplayer"} /> : <LoadingScreen label="Preparing race" />}
+      <div className="vn-race-tools">
+        <p className="vn-small-screen">Best on desktop with a keyboard</p>
+        {mode === "multiplayer" && !multiplayer.isConnected && <Toast>Reconnecting to the race server…</Toast>}
+        <div className="vn-actions">
+          <Button aria-expanded={showQuality && !isPaused} onClick={() => setShowQuality(value => !value)}>Quality: {quality}</Button>
+          {mode === "single" && sceneReady && !isPaused && raceStatus !== "finished" &&
+            <Button onClick={() => useGameStore.getState().setPaused(true)}>Pause</Button>}
+        </div>
+        {showQuality && !isPaused && <QualityPanel />}
       </div>
-      {showQuality && (
-        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-[80] w-64">
-          <QualityPanel />
-        </div>
-      )}
-
-      {driftPoints > 0 && (
-        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[80]">
-          <div
-            className="px-5 py-1 rounded-xl font-display font-bold"
-            style={{ background: "rgba(0,0,0,0.65)", border: `1px solid ${COLORS.secondary}`, color: COLORS.secondary }}
-          >
-            DRIFT +{driftPoints}
-          </div>
-        </div>
-      )}
-
-      {sceneReady && <TouchControls onPause={() => {
-        if (mode === "single") useGameStore.getState().setPaused(true);
-      }} />}
-
-      <SpeedGauge
-        speed={speedKmh}
-        maxSpeed={400}
-        rpm={rpm}
-        maxRpm={8500}
-        gear={gear}
-        className="top-6 left-6"
-      />
-
-      <PositionIndicator position={position} total={totalPlayers} className="top-6 left-6 mt-20" />
-
-      <LapCounter
-        currentLap={Math.min(currentLap, totalLaps)}
-        totalLaps={totalLaps}
-        checkpoint={checkpoint}
-        totalCheckpoints={totalCheckpoints}
-        className="top-6 right-6"
-      />
-
-      <NitroBar level={nitroLevel} active={nitro} />
-
-      <DamageIndicator damage={damage} />
-
-      <Minimap players={minimapPlayers} trackBounds={trackBounds} size={160} className="top-6 right-6 mt-20" />
-
-      <motion.div
-        className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-      >
-        <div
-          className="px-6 py-2 rounded-xl font-display font-bold"
-          style={{
-            background: "rgba(0, 0, 0, 0.7)",
-            border: `1px solid ${COLORS.border}`,
-            color: COLORS.textPrimary,
-          }}
-        >
-          RACE TIME: {Math.floor(raceTime / 60)}:{Math.floor(raceTime % 60).toString().padStart(2, "0")}.{Math.floor((raceTime % 1) * 1000).toString().padStart(3, "0")}
-        </div>
-      </motion.div>
-
-      <AnimatePresence>
-        {isPaused && (raceStatus === "racing" || raceStatus === "countdown") && (
-          <motion.div
-            className="fixed inset-0 z-[150] flex items-center justify-center bg-black/80"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-          >
-            <div className="p-8 rounded-2xl text-center" style={{ background: COLORS.cardBg, border: `1px solid ${COLORS.border}` }}>
-              <NeonText color={COLORS.primary} className="text-4xl mb-6">PAUSED</NeonText>
-              <div className="flex flex-col gap-3">
-                <button
-                  onClick={() => useGameStore.getState().setPaused(false)}
-                  className="px-8 py-3 rounded-xl font-display font-bold"
-                  style={{ border: `1px solid ${COLORS.primary}`, color: COLORS.textPrimary }}
-                >
-                  RESUME
-                </button>
-                <button
-                  onClick={() => window.location.reload()}
-                  className="px-8 py-3 rounded-xl font-display font-bold"
-                  style={{ border: `1px solid ${COLORS.border}`, color: COLORS.textSecondary }}
-                >
-                  RESTART RACE
-                </button>
-                <a
-                  href="/"
-                  className="px-8 py-3 rounded-xl font-display font-bold text-center"
-                  style={{ border: `1px solid ${COLORS.border}`, color: COLORS.textSecondary }}
-                >
-                  QUIT TO MENU
-                </a>
-              </div>
-              <p className="mt-4 text-xs text-secondary">Press Escape to resume</p>
-            </div>
-          </motion.div>
-        )}
-        {raceStatus === "finished" && raceResults && (
-          <motion.div
-            className="fixed inset-0 z-[200] flex items-center justify-center bg-black/90"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-          >
-            <motion.div
-              className="p-8 rounded-2xl text-center"
-              style={{
-                background: COLORS.cardBg,
-                border: `2px solid ${COLORS.primary}`,
-              }}
-              initial={{ scale: 0.5 }}
-              animate={{ scale: 1 }}
-              transition={{ type: "spring", stiffness: 300 }}
-            >
-              <NeonText color={COLORS.primary} className="text-5xl mb-6">
-                RACE FINISHED
-              </NeonText>
-
-<div className="space-y-3 mt-6">
-                {raceResults
-                  .slice()
-                  .sort((a, b) => a.position - b.position)
-                  .map((result, i) => (
-                    <motion.div
-                      key={result.id}
-                      className="flex items-center justify-center gap-4 px-6 py-2 rounded-lg"
-                      style={{
-                        background: i === 0 ? `${COLORS.accent}15` : "rgba(30, 30, 30, 0.5)",
-                        border: `1px solid ${i === 0 ? COLORS.accent : COLORS.border}`,
-                      }}
-                      initial={{ opacity: 0, x: -50 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: i * 0.2 }}
-                    >
-                      <span
-                        className="text-2xl font-display font-bold"
-                        style={{ color: i === 0 ? COLORS.accent : i === 1 ? COLORS.neonOrange : i === 2 ? COLORS.primary : COLORS.textSecondary }}
-                      >
-                        #{result.position}
-                      </span>
-                      <span className="text-lg font-medium">{result.name}</span>
-                      <span className="text-secondary">
-                        {Math.floor(result.finishTime / 60)}:{Math.floor(result.finishTime % 60).toString().padStart(2, "0")}.{Math.floor((result.finishTime % 1) * 1000).toString().padStart(3, "0")}
-                      </span>
-                    </motion.div>
-                  ))}
-              </div>
-
-              <motion.button
-                className="mt-8 px-8 py-3 rounded-xl font-display font-bold text-lg"
-                style={{
-                  background: `linear-gradient(135deg, ${COLORS.primary}40, ${COLORS.neonOrange}40)`,
-                  border: `1px solid ${COLORS.primary}`,
-                  color: COLORS.textPrimary,
-                }}
-                whileHover={{ scale: 1.05, boxShadow: `${COLORS.primary}30 0 0 20px` }}
-                whileTap={{ scale: 0.95 }}
-                onClick={() => window.location.reload()}
-              >
-                RACE AGAIN
-              </motion.button>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {isPaused && <Modal title="Race paused" onClose={() => {
+        setShowQuality(false);
+        useGameStore.getState().setPaused(false);
+      }}>
+        <QualityPanel />
+        <div className="vn-actions mt-3"><Button tone="primary" onClick={() => {
+          setShowQuality(false);
+          useGameStore.getState().setPaused(false);
+        }}>Resume</Button><Button onClick={() => window.location.reload()}>Restart</Button><ActionLink href="/garage">Garage</ActionLink></div>
+      </Modal>}
+      {raceStatus === "finished" && raceResults && <div className="vn-modal"><Panel className="vn-modal-body vn-stack">
+        <h2>Race finished</h2><ActionLink tone="primary" href="/results">View results</ActionLink>
+      </Panel></div>}
     </div>
   );
 };
-
-export default GameCanvas;

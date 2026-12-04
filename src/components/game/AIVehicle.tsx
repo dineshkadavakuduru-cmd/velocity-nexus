@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useRef, useEffect, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -80,6 +80,7 @@ export const AIVehicle = ({
       }
     }
 
+    if (groupRef.current) groupRef.current.userData.checkpointsPassed = 0;
     stateRef.current.waypoints = waypoints;
     stateRef.current.targetWaypoint = 0;
   }, [track]);
@@ -107,6 +108,7 @@ export const AIVehicle = ({
     const steerInput = THREE.MathUtils.clamp(cross.y * 2, -1, 1);
 
     if (distance < 5) {
+      groupRef.current.userData.checkpointsPassed = (groupRef.current.userData.checkpointsPassed ?? 0) + 1;
       stateRef.current.targetWaypoint = (stateRef.current.targetWaypoint + 1) % stateRef.current.waypoints.length;
     }
 
