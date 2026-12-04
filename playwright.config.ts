@@ -11,8 +11,10 @@ export default defineConfig({
     baseURL,
     viewport: { width: 1024, height: 768 },
     channel: process.env.VN_TEST_BROWSER,
+    headless: process.env.VN_RENDERED_MOVEMENT !== "1",
     launchOptions: {
-      args: process.env.VN_RENDERED_MOVEMENT === "1" ? [] : ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"],
+      args: process.env.VN_RENDERED_MOVEMENT === "1" ? ["--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"]
+        : ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"],
     },
   },
   webServer: process.env.VN_TEST_URL ? undefined : [

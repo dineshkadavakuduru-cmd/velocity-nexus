@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { Blocks, courseBlock } from "./Track";
 import type { TrackConfig } from "@/types";
 
-export function CircuitEnvironment({ track, time, wet = false }: { track:TrackConfig; time:TrackConfig["timeOfDay"]; wet?: boolean }) {
+export function CircuitEnvironment({ track, time, wet = false, detailStride = 1, reflections = true }: { track:TrackConfig; time:TrackConfig["timeOfDay"]; wet?: boolean; detailStride?: number; reflections?: boolean }) {
   const { buildings, details, roofs, reflected }=useMemo(()=>{
     const c=track.course;
     const buildings: ReturnType<typeof courseBlock>[] = [], details: typeof buildings=[], roofs: typeof buildings=[], reflected: typeof buildings=[];
@@ -46,14 +46,15 @@ export function CircuitEnvironment({ track, time, wet = false }: { track:TrackCo
     }
     return {buildings,details,roofs,reflected};
   },[track,wet]);
+  const visibleDetails = useMemo(() => details.filter((_, i) => i % detailStride === 0), [details, detailStride]);
   const night=time==="night";
   return <>
     {track.id==="monaco-coast" && <mesh rotation={[-Math.PI/2,0,0]} position={[track.course.offset.x,-.045,880+track.course.offset.z]}>
       <planeGeometry args={[4300,1040]} /><meshStandardMaterial color="#4D626B" roughness={.31} metalness={.26} />
     </mesh>}
     <Blocks items={buildings} shape={track.id==="dubai-highway"?"hill":"box"} color={track.id==="neon-tokyo"?"#34313A":track.id==="dubai-highway"?"#93775D":"#766E63"} />
-    <Blocks items={details} color={night?"#D8A657":track.id==="dubai-highway"?"#766759":"#A59A83"} emissive={night?.7:0} />
-    <Blocks items={reflected} color="#8A704D" emissive={.28} />
+    <Blocks items={visibleDetails} color={night?"#D8A657":track.id==="dubai-highway"?"#766759":"#A59A83"} emissive={night?.7:0} />
+    {reflections && <Blocks items={reflected} color="#8A704D" emissive={.28} />}
     <Blocks items={roofs} color={night?"#D8A657":"#56504A"} emissive={night?.34:0} />
   </>;
 }

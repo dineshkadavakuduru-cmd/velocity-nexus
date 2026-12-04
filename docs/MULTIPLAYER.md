@@ -9,8 +9,19 @@ Room AI is deterministic and server simulated. The course pace profile, start ti
 ## Local test scope
 
 - The three-context protocol test uses browser Socket.IO clients with spline-generated position packets. It checks join by code, duplicate-name handling, chat sanitization and rate limit, host start, ignored client-supplied lap numbers, ordered finish, identical results, same-room rematch, and host migration while the next race keeps ticking.
-- The standard two-player application test covers the visible lobby, invite, host-only start and race screens. The opt-in `two rendered clients` test adds bidirectional keyboard movement. The two-view run was inconclusive under software WebGL. Run it on a machine with a GPU by setting `VN_RENDERED_MOVEMENT=1` and running `npx playwright test tests/browser/multiplayer.spec.ts -g 'two rendered clients'`. The interpolation smoke test checks the 120 ms sampling delay and the 60 ms prediction cap.
+- The standard two-player application test covers the visible lobby, invite, host-only start and race screens. The opt-in `two rendered clients` test adds bidirectional keyboard movement. The software WebGL run was inconclusive. Headed Edge 158 on the Intel UHD Graphics 620 passed in both directions, using two browser contexts and ArrowUp input. Run it on a machine with a GPU by setting `VN_RENDERED_MOVEMENT=1` and running `npx playwright test tests/browser/multiplayer.spec.ts -g 'two rendered clients'`. The interpolation smoke test checks the 120 ms sampling delay and the 60 ms prediction cap.
 - Render WAN jitter, full-race results through the deployed UI, and the new host's finish/rematch after a live disconnect are manual checks.
+
+### Local rendered snapshot accuracy
+
+The test compares the spectator's rendered car to the position interpolated from the Socket.IO server stream at display time minus the 120 ms buffer. The server and both clients share one clock on this host. Each direction includes the drive and settle period.
+
+| Driver | Comparable frames | P95 error | Maximum error |
+| --- | ---: | ---: | ---: |
+| Host | 102 | 0.53 m | 2.49 m |
+| Guest | 88 | 0.83 m | 2.11 m |
+
+The assertion is P95 under 1.5 m in each direction. Live wide-area jitter and the cold-start behavior still need to be measured against the deployed branch.
 
 ## Live Render checks
 

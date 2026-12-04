@@ -19,6 +19,7 @@ import {
 import { clearActiveRoom, getActiveRoom, setActiveRoom } from "@/lib/session";
 
 const UPDATE_THROTTLE_MS = 50;
+const NO_PLAYERS: Record<string, PlayerState> = {};
 const boundSockets = new WeakSet<Socket>();
 /** Cold-starting free-tier hosts can take ~30-60s to answer the first join. */
 const ROOM_ACTION_TIMEOUT_MS = 25000;
@@ -39,8 +40,8 @@ const describeRoomError = (err: unknown): string => {
 
 export const useMultiplayer = (enabled = false) => {
   const raceStatus = useGameStore((s) => s.raceStatus);
-  const raceTime = useGameStore((s) => s.raceTime);
-  const players = useGameStore((s) => s.players);
+  const raceTime = useGameStore((s) => enabled ? s.raceTime : 0);
+  const players = useGameStore((s) => enabled ? s.players : NO_PLAYERS);
   const localPlayerId = useGameStore((s) => s.localPlayerId);
   const countdown = useGameStore((s) => s.countdown);
 

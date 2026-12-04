@@ -61,11 +61,39 @@ export function courseBlock(course: Circuit, distance: number, offset: number, y
   return { position: [p.x-p.tz*offset,y,p.z+p.tx*offset], rotation: [0, Math.atan2(p.tx,p.tz),0], size };
 }
 
-function Walls({ items }: { items: Block[] }) {
-  const [ref] = useCompoundBody<THREE.Group>(() => ({ type:"Static", shapes: items.map(block => ({
-    type:"Box", args:block.size, position:block.position, rotation:block.rotation,
-  })) }));
+function WallTile({ items, origin }: { items: Block[]; origin: Triple }) {
+  const [ref] = useCompoundBody<THREE.Group>(() => ({
+    type: "Static",
+    position: origin,
+    shapes: items.map(block => ({
+      type: "Box",
+      args: block.size,
+      position: [block.position[0] - origin[0], block.position[1], block.position[2] - origin[2]],
+      rotation: block.rotation,
+    })),
+  }), undefined, [items, origin]);
   return <group ref={ref} />;
+}
+
+function Walls({ items }: { items: Block[] }) {
+  // A course-wide compound body overlaps every racing car in broadphase.
+  // Bound each collider group so Cannon only tests nearby wall faces.
+  const tiles = useMemo(() => {
+    const result = new Map<string, { items: Block[]; origin: Triple }>();
+    for (const block of items) {
+      const x = Math.floor(block.position[0] / 120);
+      const z = Math.floor(block.position[2] / 120);
+      const key = x + ":" + z;
+      let tile = result.get(key);
+      if (!tile) {
+        tile = { items: [], origin: [x * 120 + 60, 0, z * 120 + 60] };
+        result.set(key, tile);
+      }
+      tile.items.push(block);
+    }
+    return [...result];
+  }, [items]);
+  return <>{tiles.map(([key, tile]) => <WallTile key={key} {...tile} />)}</>;
 }
 
 function Checkpoints({ course, playerRef, onCheckpoint }: {

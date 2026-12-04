@@ -6,7 +6,7 @@ import type { Group, Object3D } from "three";
 import { CAR_CONFIGS } from "@/lib/constants";
 import { sampleCourse, gridPosition } from "@/lib/track-definitions";
 import { useGameStore } from "@/stores/gameStore";
-import { CarBody } from "./CarBody";
+import { CarVisual } from "./CarVisual";
 import type { TrackConfig } from "@/types";
 
 export function AIVehicle({ carId, track, slot, pace = 1, objectRef }: {
@@ -42,7 +42,7 @@ export function AIVehicle({ carId, track, slot, pace = 1, objectRef }: {
   });
   return <group name={objectRef?"lap-pilot":"ai-vehicle"} position={[start.x,start.y,start.z]} rotation={[0,start.heading,0]}
     ref={node=>{ref.current=node;if(objectRef)objectRef.current=node;}}>
-    <CarBody color={car.color} />
+    <CarVisual carId={carId} color={car.color} speed={() => useGameStore.getState().isPaused ? 0 : speed.current} clearcoat={Boolean(objectRef)} />
   </group>;
 }
 export default AIVehicle;

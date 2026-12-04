@@ -190,12 +190,14 @@ export const GAME_CONSTANTS = {
   DAMAGE_THRESHOLD_MODERATE: 0.4,
 } as const;
 
-export const QUALITY_PRESETS: Record<QualityPreset, { shadows: boolean; antialias: boolean; postprocessing: boolean; particles: number; modelLOD: number; renderScale: number }> = {
-  Ultra: { shadows: true, antialias: true, postprocessing: true, particles: 10000, modelLOD: 3, renderScale: 1.0 },
-  High: { shadows: true, antialias: true, postprocessing: true, particles: 5000, modelLOD: 2, renderScale: 0.9 },
-  Medium: { shadows: true, antialias: false, postprocessing: true, particles: 2000, modelLOD: 1, renderScale: 0.75 },
-  Low: { shadows: false, antialias: false, postprocessing: false, particles: 500, modelLOD: 0, renderScale: 0.6 },
-};
+export const QUALITY_PRESETS = {
+  Low: { minDpr: .50, dprCap: .70, shadowSize: 0, shadowCoverage: 0, bloom: false, details: 3, reflections: false },
+  Medium: { minDpr: .60, dprCap: 1, shadowSize: 256, shadowCoverage: 18, bloom: false, details: 2, reflections: false },
+  High: { minDpr: .70, dprCap: 1.25, shadowSize: 512, shadowCoverage: 25, bloom: true, details: 1, reflections: true },
+  Ultra: { minDpr: 1, dprCap: 2, shadowSize: 1024, shadowCoverage: 38, bloom: true, details: 1, reflections: true },
+} satisfies Record<QualityPreset, {
+  minDpr: number; dprCap: number; shadowSize: number; shadowCoverage: number; bloom: boolean; details: number; reflections: boolean;
+}>;
 
 export const DEFAULT_CONTROLS: Controls = {
   forward: "ArrowUp",

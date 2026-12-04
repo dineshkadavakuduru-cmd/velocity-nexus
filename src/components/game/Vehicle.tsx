@@ -1,6 +1,6 @@
 "use client";
 
-import { CarBody } from "./CarBody";
+import { CarVisual } from "./CarVisual";
 
 import { useRef, useEffect, useMemo, useState } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -20,7 +20,7 @@ import { pursuit } from "@/lib/race-pilot";
 interface VehicleProps {
   course?: Circuit;
   localRecovery?: boolean;
-  training?: "lap" | "wall";
+  training?: "lap" | "wall" | "fast";
   carId?: string;
   isLocal?: boolean;
   playerId?: string;
@@ -177,7 +177,7 @@ export const Vehicle = ({
     if (training && course) {
       const direction = new THREE.Vector3(0, 0, -1).applyQuaternion(body.quaternion);
       updateAssistedInput(pursuit(course, body.position.x, body.position.z, direction.x, direction.z, speedKmh / 3.6,
-        training === "wall" && race.raceTime > 3));
+        training === "wall" && race.raceTime > 3, training === "fast" ? carConfig.topSpeed : undefined));
     }
     const {
       steering: steeringInput,
@@ -260,7 +260,7 @@ export const Vehicle = ({
     });
   });
 
-  return <group ref={ref}><CarBody color={paint ?? carConfig.color} /></group>;
+  return <group ref={ref}><CarVisual carId={carId} color={paint ?? carConfig.color} speed={() => speedRef.current / 3.6} steering={() => steeringRef.current} clearcoat /></group>;
 };
 
 export default Vehicle;

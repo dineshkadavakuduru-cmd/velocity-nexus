@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { CourseMap } from "@/components/ui/CourseMap";
 import { sampleCourse } from "@/lib/track-definitions";
 import { lapTime } from "@/lib/course";
@@ -7,7 +8,19 @@ import { useGameStore } from "@/stores/gameStore";
 import type { TrackConfig } from "@/types";
 
 export function RaceHud({ track, online, field, maxRpm }: { track: TrackConfig; online: boolean; field: number; maxRpm: number }) {
-  const state = useGameStore();
+  const [state, setState] = useState(useGameStore.getState);
+  useEffect(() => {
+    // Speed and vehicle poses can change several times per frame. The HUD
+    // needs one coherent snapshot, and the race never waits for React's DOM.
+    const timer = setInterval(() => setState(useGameStore.getState()), 66);
+    const unsubscribe = useGameStore.subscribe((current, previous) => {
+      if (current.raceStatus !== previous.raceStatus || current.isPaused !== previous.isPaused) setState(current);
+    });
+    return () => {
+      clearInterval(timer);
+      unsubscribe();
+    };
+  }, []);
   const local = state.players[state.localPlayerId];
   const drivers = Object.entries(state.players).filter(([, driver]) => driver.position);
   const rank = !local ? null : !online ? state.position : 1 + drivers.filter(([id, driver]) =>

@@ -32,11 +32,18 @@ interface SettingsState {
   setShadows: (enabled: boolean) => void;
 }
 
+function defaultQuality(): QualityPreset {
+  if (typeof navigator === "undefined") return "Medium";
+  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  if (navigator.hardwareConcurrency <= 4 || (memory !== undefined && memory < 4)) return "Low";
+  return "Medium";
+}
+
 export const useSettingsStore = create<SettingsState>()(
   devtools(
     persist(
       (set) => ({
-        quality: "High",
+        quality: defaultQuality(),
         controls: { ...DEFAULT_CONTROLS },
         cameraMode: CAMERA_MODES[0] as CameraMode,
         volume: 0.8,

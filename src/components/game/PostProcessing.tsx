@@ -7,7 +7,7 @@ export function PostProcessing({ enabled = true, bloom = true, quality = "High" 
 }) {
   if (!enabled || quality==="Low") return null;
   return <EffectComposer multisampling={0}>
-    {bloom ? <Bloom luminanceThreshold={1.2} luminanceSmoothing={.3} intensity={.14} mipmapBlur /> : <></>}
+    {bloom ? <Bloom luminanceThreshold={1.2} luminanceSmoothing={.3} intensity={quality === "Ultra" ? .18 : .12} mipmapBlur={quality === "Ultra"} height={quality === "Ultra" ? 360 : 160} /> : <></>}
     <Vignette offset={.24} darkness={.23} />
   </EffectComposer>;
 }

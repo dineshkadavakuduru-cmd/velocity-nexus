@@ -43,7 +43,7 @@ export default function Garage() {
   return <Page title="Garage" description="Choose a car and paint. Drag the showroom to look around.">
     <div className="vn-showroom">
       <section className="vn-showroom-stage" aria-label="Car showroom">
-        <Studio color={color} orbit />
+        <Studio carId={car.id} color={color} orbit />
         <div className="vn-row vn-showroom-nav"><Button aria-label="Previous car" onClick={() => change(-1)}>Previous</Button><Chip>{index + 1} / {CAR_CONFIGS.length}</Chip><Button aria-label="Next car" onClick={() => change(1)}>Next</Button></div>
       </section>
       <Panel className="vn-stack vn-specs">

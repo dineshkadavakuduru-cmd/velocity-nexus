@@ -88,7 +88,6 @@ export const useGameLoop = (options: GameLoopOptions = { enabled: true }) => {
 };
 
 export const useRaceTimer = (enabled: boolean) => {
-  const raceTime = useGameStore((s) => s.raceTime);
   const raceStatus = useGameStore((s) => s.raceStatus);
   const setRaceTime = useGameStore((s) => s.setRaceTime);
 
@@ -128,7 +127,6 @@ export const useRaceTimer = (enabled: boolean) => {
     });
   }, [raceStatus, subscribeFixed, setRaceTime]);
 
-  return raceTime;
 };
 
 export const useCountdown = (enabled: boolean) => {
