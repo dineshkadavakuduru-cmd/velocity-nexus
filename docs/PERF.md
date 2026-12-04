@@ -37,22 +37,29 @@ There is one camera-following directional shadow map per preset with shadows. Th
 
 ## Headed hardware measurements
 
-Intel UHD Graphics 620 via ANGLE Direct3D 11, Edge 158, 1280×720 CSS pixels, device DPR 1. The timed lap starts at the first start-line crossing. The counters record the maximum across all passes per frame. Frame time is the browser frame interval. This run used the kinematic lap pilot and overlapped with browser regression runs. It captures the preset changes before the final HUD, collider and car asset changes. A contemporaneous blank-page calibration averaged 40.2 FPS. Use these rows for diagnosis, and qualify the final candidate in an isolated run.
+Intel UHD Graphics 620 via ANGLE Direct3D 11. Edge 158.0.4370.45 in a headed window, 1280×720 CSS pixels and device DPR 1. One tab ran the kinematic solo autopilot with five rivals. No other benchmark or test was running. Sampling starts at the first start-line crossing and includes every rendered frame until the next crossing. Frame times are browser frame intervals. Call and triangle peaks include shadow and post-processing passes.
 
-| Circuit | Preset | Lap s | FPS | Mean frame ms | P95 ms | Peak calls | Peak triangles | Geometries | Textures | Programs |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| neon-tokyo | Low | 82.8 | 8.3 | 120.7 | 243.2 | 111 | 46,406 | 136 | 6 | 9 |
-| neon-tokyo | High | 72.3 | 9.3 | 107.4 | 216.2 | 184 | 67,618 | 138 | 13 | 14 |
-| neon-tokyo | Medium | 72.3 | 8.0 | 124.6 | 259.3 | 168 | 53,018 | 136 | 8 | 10 |
-| neon-tokyo | Ultra | 72.5 | 6.7 | 149.4 | 226.8 | 185 | 67,519 | 138 | 25 | 14 |
-| dubai-highway | Low | 55.5 | 8.3 | 120.8 | 233.3 | 108 | 60,790 | 128 | 6 | 8 |
-| dubai-highway | High | 55.4 | 8.5 | 117.5 | 224.0 | 184 | 63,334 | 129 | 13 | 13 |
-| dubai-highway | Medium | 55.7 | 13.7 | 73.0 | 191.8 | 176 | 63,242 | 128 | 8 | 9 |
-| dubai-highway | Ultra | 55.5 | 20.3 | 49.2 | 118.8 | 193 | 63,343 | 129 | 25 | 13 |
-| monaco-coast | Low | 70.6 | 19.8 | 50.4 | 112.4 | 114 | 43,588 | 135 | 6 | 8 |
-| monaco-coast | High | 70.2 | 9.9 | 101.2 | 212.0 | 171 | 45,196 | 138 | 13 | 13 |
+| Circuit | Preset | Lap s | FPS | Mean ms | P95 ms | Peak calls | Peak triangles | Geometries | Textures | Programs | End DPR |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Neon Tokyo | Low | 72.4 | 54.1 | 18.5 | 18.6 | 61 | 55,520 | 78 | 11 | 12 | 0.50 |
+| Neon Tokyo | Medium | 72.4 | 52.8 | 18.9 | 19.6 | 69 | 64,610 | 78 | 13 | 13 | 0.60 |
+| Neon Tokyo | High | 71.8 | 55.3 | 18.1 | 18.6 | 79 | 79,030 | 80 | 18 | 17 | 0.70 |
+| Neon Tokyo | Ultra | 72.4 | 55.8 | 17.9 | 18.4 | 88 | 79,039 | 80 | 30 | 17 | 1.00 |
+| Dubai Highway | Low | 55.4 | 55.8 | 17.9 | 18.3 | 63 | 70,352 | 70 | 11 | 11 | 0.50 |
+| Dubai Highway | Medium | 55.4 | 55.8 | 17.9 | 18.3 | 70 | 74,654 | 70 | 13 | 12 | 0.60 |
+| Dubai Highway | High | 55.4 | 55.8 | 17.9 | 18.4 | 78 | 74,746 | 71 | 18 | 16 | 0.70 |
+| Dubai Highway | Ultra | 55.4 | 54.3 | 18.4 | 18.4 | 87 | 74,755 | 71 | 30 | 16 | 1.00 |
+| Monaco Coast | Low | 70.4 | 55.8 | 17.9 | 18.3 | 63 | 52,262 | 79 | 11 | 11 | 0.50 |
+| Monaco Coast | Medium | 70.5 | 55.8 | 17.9 | 18.4 | 70 | 56,564 | 79 | 13 | 12 | 0.60 |
+| Monaco Coast | High | 70.5 | 55.8 | 17.9 | 18.4 | 78 | 56,668 | 80 | 18 | 16 | 0.70 |
+| Monaco Coast | Ultra | 70.4 | 56.0 | 17.9 | 18.4 | 87 | 56,677 | 80 | 30 | 16 | 1.00 |
 
+Low averaged 54.1–55.8 FPS. It cleared 30 FPS on all three circuits.
 
-The run did not demonstrate 30 FPS on Low or 60 FPS on High. Remaining gaps include an isolated run on the final code and visual review of all four tiers. Draw calls and triangles across the sampled laps were within the previously agreed budgets.
+High averaged 55.3–55.8 FPS. It missed 60 FPS on all three circuits.
 
-Run `node scripts/measure-gpu-laps.mjs` against a running development server. It uses headed Chromium, checks the adapter, records an entire lap and prints JSON lines. Set `VN_PERF_TRACK` or `VN_PERF_QUALITY` to repeat a single case, `VN_PERF_PHYSICS=1` for a Cannon lap, or `VN_PERF_PHYSICS=fast` for the experimental faster controller. Close other browser tests while measuring.
+A visible blank Edge tab on the same host sampled during the screenshot pass averaged 53.6 callbacks per second with a median interval of 17.9 ms. That is close to the game’s frame cadence. This check does not establish the adapter’s maximum throughput or a hard display limit.
+
+All rows stayed under the draw-call and triangle budgets. The preset counters differ even where the delivered frame rates are close. The initial hardware investigation overlapped with regression tests, so it is excluded from the release timing comparison. The runtime changes removed per-frame React subscriptions in the solo race shell and particle effects, limited particle uploads to active draw ranges, sampled the HUD separately from physics, and let the broadphase reject distant wall collider groups.
+
+Run `node scripts/measure-gpu-laps.mjs` against a running development server in an otherwise idle browser environment. Use `VN_PERF_TRACK` and `VN_PERF_QUALITY` for individual cases. Use `VN_PERF_PHYSICS=fast` for a Cannon lap with the faster controller.

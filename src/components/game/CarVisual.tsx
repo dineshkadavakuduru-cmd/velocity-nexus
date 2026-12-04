@@ -5,6 +5,7 @@ import { useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { Box3, Color, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Vector3 } from "three";
 import manifest from "@/lib/kenney-models.json";
+import { useGameStore } from "@/stores/gameStore";
 import { CarBody } from "./CarBody";
 
 type Props = {
@@ -59,7 +60,7 @@ function Model({ path, color, speed, steering, clearcoat }: Props & { path: stri
   useEffect(() => () => model.ownedMaterials.forEach(material => material.dispose()), [model]);
 
   useFrame((_, delta) => {
-    if (!speed) return;
+    if (!speed || useGameStore.getState().isPaused) return;
     const metresPerSecond = speed();
     for (const { mesh, front, radius } of model.wheels) {
       mesh.rotation.x = (mesh.rotation.x - metresPerSecond * delta / Math.max(.1, radius)) % (Math.PI * 2);

@@ -45,7 +45,13 @@ try {
       if (!include(label)) continue;
       await page.goto(baseURL + "/" + route);
       if (label === "garage") await studioReady();
+      if (label === "lobby") await page.getByRole("button", { name: "Create race" }).waitFor();
       await shot(label);
+      if (label === "lobby") {
+        await page.getByRole("button", { name: "Create race" }).click();
+        await page.getByRole("button", { name: "Copy code" }).waitFor();
+        await shot("lobby-room");
+      }
     }
     if (include("race") || include("pause")) {
       await page.goto(baseURL + "/race?quality=High");
