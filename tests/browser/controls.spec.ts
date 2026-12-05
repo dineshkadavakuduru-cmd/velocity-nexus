@@ -123,6 +123,7 @@ test("track selection works with the keyboard and applies weather and time", asy
   await expect(card).toBeFocused();
   await page.keyboard.press("Space");
   await expect(page).toHaveURL(/\/race\?mode=single/);
+  await page.evaluate(() => window.history.replaceState(null, "", location.href + "&debug=1"));
   await expect.poll(() => page.evaluate(() => {
     const race = (window as Window & { __vn?: { weather: string; timeOfDay: string } }).__vn;
     return [race?.weather, race?.timeOfDay];

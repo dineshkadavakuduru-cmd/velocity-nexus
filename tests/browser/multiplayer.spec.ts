@@ -81,6 +81,7 @@ async function verifyRoom(
       expect(driver.getByRole("img", { name: /course map$/i })).toBeVisible({ timeout: 60_000 })
     ));
     if (movement) {
+      await Promise.all([page, guest].map(driver => driver.evaluate(() => window.history.replaceState(null, "", location.href + "&debug=1"))));
       await Promise.all([page, guest].map(driver => driver.waitForFunction(() =>
         (window as Window & { __vn?: { raceStatus: string } }).__vn?.raceStatus === "racing",
         undefined, { timeout: 45_000 })));

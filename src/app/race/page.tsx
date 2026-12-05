@@ -22,9 +22,10 @@ function RaceContent() {
   const quality = searchParams?.get("quality") as QualityPreset | null;
 
   const previewHosts = process.env.NEXT_PUBLIC_VN_PREVIEW_HOSTS?.split(",") ?? [];
-  const debug = process.env.NODE_ENV === "development" ||
-    (typeof window !== "undefined" && searchParams?.get("debug") === "1" &&
-      previewHosts.includes(window.location.host));
+  const debug = searchParams?.get("debug") === "1" &&
+    (process.env.NODE_ENV === "development" ||
+      (typeof window !== "undefined" && window.location.hostname !== "gt-umber-alpha.vercel.app" &&
+        previewHosts.includes(window.location.host)));
 
   return <RaceSession key={mode} mode={mode} quality={quality} debug={debug} />;
 }

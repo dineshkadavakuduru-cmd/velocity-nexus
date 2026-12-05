@@ -25,6 +25,12 @@ import { useGameLoop, useCountdown, useRaceTimer } from "@/hooks/useGameLoop";
 import { CAR_CONFIGS, TRACK_CONFIGS, CAMERA_MODES, QUALITY_PRESETS } from "@/lib/constants";
 import { PlayerState, QualityPreset } from "@/types";
 
+function ManualPilotFrame() {
+  // Positive priority lets the fixture advance scene callbacks without drawing.
+  useFrame(() => {}, 1);
+  return null;
+}
+
 const GameScene = ({
   mode,
   quality,
@@ -32,6 +38,7 @@ const GameScene = ({
   bloomEnabled,
   postEnabled,
   debug,
+  manualPilot,
   onPhysicsReady,
 }: {
   mode: "single" | "multiplayer";
@@ -40,9 +47,10 @@ const GameScene = ({
   bloomEnabled: boolean;
   postEnabled: boolean;
   debug: boolean;
+  manualPilot: boolean;
   onPhysicsReady: () => void;
 }) => {
-  const { gl, scene } = useThree();
+  const { gl, scene, advance, clock } = useThree();
   const vehicleRef = useRef<THREE.Object3D | null>(null);
   const sun = useRef<THREE.DirectionalLight>(null);
   useFrame(() => {
@@ -140,6 +148,15 @@ const GameScene = ({
     if (!debug) return;
 
     const telemetry = {
+      ...(manualPilot && {
+        stepPilot() {
+          const state = useGameStore.getState();
+          if (state.raceStatus !== "racing" || state.isPaused) return;
+          const next = clock.elapsedTime + .05;
+          state.setRaceTime(next);
+          advance(next, false);
+        },
+      }),
       get speed() { return useGameStore.getState().speedKmh; },
       get steer() { return useGameStore.getState().steering; },
       get throttle() { return useGameStore.getState().throttle; },
@@ -188,7 +205,7 @@ const GameScene = ({
     return () => {
       if (auditWindow.__vn === telemetry) delete auditWindow.__vn;
     };
-  }, [carId, debug, gl, postEnabled, quality, scene, straight, weather, timeOfDay, trackId]);
+  }, [advance, carId, clock, debug, gl, manualPilot, postEnabled, quality, scene, straight, weather, timeOfDay, trackId]);
 
   const handlePhysicsReady = useCallback(() => {
     const game = useGameStore.getState();
@@ -205,6 +222,7 @@ const GameScene = ({
   const preset = QUALITY_PRESETS[quality];
   return (
     <>
+      {manualPilot && <ManualPilotFrame />}
       <WeatherSystem weather={weather} timeOfDay={timeOfDay} anchor={vehicleRef} />
       <CircuitEnvironment track={trackConfig} time={timeOfDay} wet={weather==="rain" || weather==="storm"} detailStride={preset.details} reflections={preset.reflections} />
 
@@ -303,6 +321,8 @@ export const GameCanvas = ({
   const [glError, setGlError] = useState<string | null>(null);
   const [showQuality, setShowQuality] = useState(false);
 
+  const manualPilot = process.env.NODE_ENV === "development" && debug && mode === "single" &&
+    typeof window !== "undefined" && new URLSearchParams(location.search).get("pilot") === "step";
   const metricsOutput = useRef<HTMLOutputElement>(null);
   const showMetrics = process.env.NODE_ENV === "development" && debug && typeof window !== "undefined" && new URLSearchParams(location.search).get("debug") === "1";
   const [renderScale, setRenderScale] = useState(.15);
@@ -370,7 +390,7 @@ export const GameCanvas = ({
   const { sendPlayerUpdate } = multiplayer;
   const { subscribeFixed } = useGameLoop({ enabled: mode === "multiplayer" });
   useCountdown(mode === "single" && sceneReady);
-  useRaceTimer(mode === "single" && sceneReady);
+  useRaceTimer(mode === "single" && sceneReady && !manualPilot);
 
   useEffect(() => {
     if (mode === "multiplayer" && sceneReady) {
@@ -415,6 +435,7 @@ export const GameCanvas = ({
   return (
     <div className="vn-race">
       <Canvas
+        frameloop={manualPilot ? "never" : "always"}
         camera={{ position: [0, 5, 15], fov: 70, far: 2600 }}
         dpr={minDpr + (Math.max(minDpr, deviceDpr) - minDpr) * renderScale}
         gl={{ antialias: false, preserveDrawingBuffer: false, powerPreference: "high-performance" }}
@@ -431,6 +452,7 @@ export const GameCanvas = ({
             bloomEnabled={bloomEnabled}
             postEnabled={postEnabled}
             debug={debug}
+            manualPilot={manualPilot}
             onPhysicsReady={markSceneReady}
           />
         </Suspense>

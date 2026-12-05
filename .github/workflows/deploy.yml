@@ -33,6 +33,9 @@ jobs:
       - name: Check assets
         run: npm run assets:check
 
+      - name: Check car models
+        run: npm run models:check
+
       - name: Smoke test
         run: npm run test:smoke
 

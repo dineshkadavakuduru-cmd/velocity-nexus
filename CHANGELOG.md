@@ -6,6 +6,11 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Fixed the browser racing-line regression's dependency on GPU frames and wall-clock time. Fixed-step checks exercise the scene's real checkpoint callbacks.
+- Added a drop-in GLB manifest, automatic Credits attribution and a CI model check.
+- Required `?debug=1` for local telemetry and development pilots. Production stays closed, and only listed Preview hostnames can expose read-only telemetry.
+- Documented the PR, Vercel Preview checks, Render branch parity and rollback.
+
 ### Readability, loading feedback & mobile
 
 **Contrast / glow**

@@ -4,7 +4,7 @@ import { Suspense, useEffect, useMemo } from "react";
 import { useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { Box3, Color, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Vector3 } from "three";
-import manifest from "@/lib/kenney-models.json";
+import manifest from "../../../models.json";
 import { useGameStore } from "@/stores/gameStore";
 import { CarBody } from "./CarBody";
 
@@ -16,7 +16,7 @@ type Props = {
   clearcoat?: boolean;
 };
 
-const models: Record<string, string> = manifest.models;
+const models: Record<string, { file: string }> = manifest;
 
 function Model({ path, color, speed, steering, clearcoat }: Props & { path: string }) {
   const { scene } = useGLTF(path, false, false);
@@ -72,7 +72,7 @@ function Model({ path, color, speed, steering, clearcoat }: Props & { path: stri
 }
 
 export function CarVisual(props: Props) {
-  const path = models[props.carId ?? "phantom-gt"] ?? models["phantom-gt"];
+  const { file: path } = models[props.carId ?? "phantom-gt"] ?? models["phantom-gt"];
   return <Suspense fallback={<CarBody color={props.color} />}>
     <Model {...props} path={path} />
   </Suspense>;

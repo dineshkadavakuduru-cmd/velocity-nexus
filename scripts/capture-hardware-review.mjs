@@ -60,7 +60,7 @@ try {
       }
     }
     if (include("race") || include("pause")) {
-      await page.goto(baseURL + "/race?quality=High", navigation);
+      await page.goto(baseURL + "/race?debug=1&quality=High", navigation);
       await page.waitForFunction(() => window.__vn?.raceStatus === "racing", undefined, { timeout: 60000 });
       await page.keyboard.down("ArrowUp");
       try { await page.waitForFunction(() => window.__vn?.speed > 28, undefined, { timeout: 30000 }); }
@@ -74,7 +74,7 @@ try {
     }
     for (const preset of ["Low", "Medium", "High", "Ultra"]) {
       if (!names?.includes("race-" + preset)) continue;
-      await page.goto(baseURL + "/race?quality=" + preset, navigation);
+      await page.goto(baseURL + "/race?debug=1&quality=" + preset, navigation);
       await page.waitForFunction(quality => window.__vn?.quality === quality && window.__vn.raceStatus === "racing" && window.__vn.raceTime >= 1.2, preset);
       await shot("race-" + preset);
     }
@@ -94,7 +94,7 @@ try {
     await page.addInitScript(() => {
       localStorage.setItem("velocity-nexus-game", JSON.stringify({ state: { selectedTrackId: "dubai-highway" }, version: 0 }));
     });
-    await page.goto(baseURL + "/race?quality=Low&pilot=1", navigation);
+    await page.goto(baseURL + "/race?debug=1&quality=Low&pilot=1", navigation);
     await page.waitForFunction(() => window.__vn?.circuit === "dubai-highway", undefined, { timeout: 90_000 });
     await page.getByRole("link", { name: "View results" }).click({ timeout: 260_000 });
     await page.getByRole("heading", { name: "Standings" }).waitFor();
