@@ -63,6 +63,16 @@ Drop prepared GLBs into `public/models/raw/` and update the root `models.json`. 
 
 Open a PR from `redesign/premium` to `main` and validate the Vercel Preview. After an approved merge, switch the Render production server to `main` and verify the deployed SHA. See [Merge readiness](docs/MERGE-READINESS.md) for environment scopes, checks and rollback.
 
+Vercel serves the Next.js app. The persistent Socket.IO server runs separately.
+For a new Render service, use the repository's `render.yaml` Blueprint and check
+`GET /health` on its HTTPS URL. The lobby shows a waking state during a cold
+start. On Vercel, `GET /api/health` reports whether multiplayer is configured.
+
+Railway can also run the Socket.IO server from the root Dockerfile and
+`railway.json`. Set `ALLOWED_ORIGINS` to the permitted client origins and generate
+a public domain under the service's networking settings. Use that HTTPS URL in
+the Vercel `NEXT_PUBLIC_SOCKET_URL` environment variable and rebuild.
+
 ## Scripts
 
 | Command              | What it does                              |

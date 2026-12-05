@@ -1,7 +1,8 @@
 # Merge readiness
 
 - [x] Isolated branch based on Stage E commit `9a78a41`.
-- [x] All 20 browser cases accounted for across the headed suite and the isolated Tokyo retry.
+- [x] Previous hardware review covered all 20 browser cases across the headed suite and the isolated Tokyo retry.
+- [ ] Five clean consecutive housekeeping browser suites. See the run results below.
 - [x] Six Cannon regression cases passed, including three barrier impacts and R resets.
 - [x] Three faster Cannon laps in the 45–80 s band.
 - [x] Dubai runs reached 320 and 400 km/h using measured velocity and the configured garage caps.
@@ -58,5 +59,17 @@ The original headed Tokyo failure reached lap two and showed a 106.994 s best la
 A controlled replay of the former AI integrator and wall clock completed Tokyo in 72.35 s with steady frames. Injecting 23 three-second frame gaps left the motion integral at 72.35 s but increased the wall-clock lap to 106.85 s because the old movement loop capped each delivered delta at 1.5 s. This reproduces the timing mechanism without claiming those exact gaps occurred in the original run.
 
 The new circuit regression seeds the chosen track in a fresh browser context and advances the actual scene callbacks in 50 ms steps with rendering off. One clock drives movement and timing. It still checks the exact gate order, the 45–80 s simulated lap, the chassis height, the no-stall interval, and laps by all five AI drivers. The real-time Cannon lap and impact cases and the keyboard controls stay in the suite. No retries or longer timeouts were added.
+
+Five consecutive full runs used headed Edge on Intel UHD Graphics 620, one worker, no retries, and the opt-in two-client rendered movement case.
+
+| Run | Passed | Neon Tokyo shared racing line | Failures |
+| --- | ---: | --- | --- |
+| 1 | 18/21 | Pass | Steering and blur cases timed out waiting for race telemetry at startup. Rendered multiplayer movement covered 1.39 m of the required 2 m at 5.4 FPS. |
+| 2 | 20/21 | Pass | Edge crashed while opening a page for the invite and host-start case. |
+| 3 | 21/21 | Pass | None |
+| 4 | 21/21 | Pass | None |
+| 5 | 21/21 | Pass | None |
+
+All five runs passed the Neon Tokyo regression, the independent Cannon cases, and the explicit debug-flag test. The five-clean-run checklist item remains open because of the failures in runs 1 and 2.
 
 The currently deployed production host loaded the playable race at both `/race?debug=1` and `/race`. Both returned `typeof window.__vn === "undefined"` and no renderer metrics output. Repeat this check after the candidate is deployed.
