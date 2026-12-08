@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { isTouchDevice, setTouchInput } from "@/lib/touch";
-import { COLORS } from "@/lib/constants";
+import { SCENE_PALETTE } from "@/lib/constants";
 
 /**
  * Fluid sizing so the pads fit a 375px-wide phone without overflowing while
@@ -12,9 +12,9 @@ const btnStyle: React.CSSProperties = {
   width: "clamp(46px, 11vw, 64px)",
   height: "clamp(46px, 11vw, 64px)",
   borderRadius: 9999,
-  border: `1px solid ${COLORS.border}`,
+  border: `1px solid ${SCENE_PALETTE.line}`,
   background: "rgba(10, 10, 10, 0.55)",
-  color: COLORS.textPrimary,
+  color: SCENE_PALETTE.text,
   fontWeight: 800,
   fontSize: 11,
   letterSpacing: 0.5,
@@ -80,16 +80,16 @@ export const TouchControls = ({ onPause }: { onPause?: () => void }) => {
               II
             </button>
           )}
-          <button aria-label="Drift" style={{ ...btnStyle, width: "clamp(46px, 11vw, 64px)", height: "clamp(46px, 11vw, 64px)", borderColor: COLORS.secondary }} {...bindHold("handbrake")}>
+          <button aria-label="Drift" style={{ ...btnStyle, width: "clamp(46px, 11vw, 64px)", height: "clamp(46px, 11vw, 64px)", borderColor: SCENE_PALETTE.line }} {...bindHold("handbrake")}>
             DRIFT
           </button>
-          <button aria-label="Nitro" style={{ ...btnStyle, width: "clamp(46px, 11vw, 64px)", height: "clamp(46px, 11vw, 64px)", borderColor: COLORS.primary }} {...bindHold("nitro")}>
+          <button aria-label="Nitro" style={{ ...btnStyle, width: "clamp(46px, 11vw, 64px)", height: "clamp(46px, 11vw, 64px)", borderColor: SCENE_PALETTE.accent }} {...bindHold("nitro")}>
             NITRO
           </button>
-          <button aria-label="Brake" style={{ ...btnStyle, width: "clamp(46px, 11vw, 64px)", height: "clamp(46px, 11vw, 64px)", borderColor: COLORS.accent }} {...bindHold("backward")}>
+          <button aria-label="Brake" style={{ ...btnStyle, width: "clamp(46px, 11vw, 64px)", height: "clamp(46px, 11vw, 64px)", borderColor: SCENE_PALETTE.accent }} {...bindHold("backward")}>
             BRAKE
           </button>
-          <button aria-label="Accelerate" style={{ ...btnStyle, width: "clamp(58px, 14vw, 76px)", height: "clamp(58px, 14vw, 76px)", borderColor: COLORS.neonGreen }} {...bindHold("forward")}>
+          <button aria-label="Accelerate" style={{ ...btnStyle, width: "clamp(58px, 14vw, 76px)", height: "clamp(58px, 14vw, 76px)", borderColor: SCENE_PALETTE.accent }} {...bindHold("forward")}>
             GAS
           </button>
         </div>

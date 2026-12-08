@@ -1,19 +1,26 @@
-﻿"use client";
+"use client";
+
+import { CarVisual } from "./CarVisual";
 
 import { useRef, useEffect, useMemo, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useBox } from "@react-three/cannon";
 import { useGameStore } from "@/stores/gameStore";
-import { useVehicleControls } from "@/hooks/useVehicleControls";
+import { clearDrivingInput, getInputState, initControls, updateAssistedInput } from "@/lib/controls";
 import { CAR_CONFIGS } from "@/lib/constants";
 import { useParticles } from "@/hooks/useParticles";
-import { touchInput, resetTouchInput } from "@/lib/touch";
-import { getEngineRpm, getOptimalGear } from "@/lib/physics";
+import { ARCADE_DRIVING, getEngineRpm, getOptimalGear } from "@/lib/physics";
 import { updateEngineSound } from "@/lib/audio";
 import { VehicleConfig, Vector3 } from "@/types";
 import * as THREE from "three";
 
+import { sampleCourse, type Circuit } from "@/lib/track-definitions";
+import { pursuit } from "@/lib/race-pilot";
+
 interface VehicleProps {
+  course?: Circuit;
+  localRecovery?: boolean;
+  training?: "lap" | "wall" | "fast";
   carId?: string;
   isLocal?: boolean;
   playerId?: string;
@@ -38,11 +45,14 @@ export const Vehicle = ({
   networked = false,
   networkedState = null,
   objectRef,
+  course,
+  localRecovery,
+  training,
   onPhysicsReady,
 }: VehicleProps) => {
-  const controls = useVehicleControls();
   const particles = useParticles();
 
+  const paint = useGameStore(state => state.carPaints[carId]);
   const carConfig = useMemo(() => CAR_CONFIGS.find((c) => c.id === carId) || CAR_CONFIGS[0], [carId]);
 
   const rpmRef = useRef(800);
@@ -58,32 +68,15 @@ export const Vehicle = ({
 
   const [visibleGear, setVisibleGear] = useState(1);
   const velocityRef = useRef<[number, number, number]>([0, 0, 0]);
-  const directKeysRef = useRef<Record<string, boolean>>({});
-
   useEffect(() => {
-    if (!isLocal || typeof window === "undefined") return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "ShiftLeft", "ShiftRight"].includes(event.code)) {
-        event.preventDefault();
-      }
-      directKeysRef.current[event.code] = true;
-    };
-    const handleKeyUp = (event: KeyboardEvent) => {
-      directKeysRef.current[event.code] = false;
-    };
-    const clearDirect = () => {
-      directKeysRef.current = {};
-      resetTouchInput();
-    };
-    window.addEventListener("keydown", handleKeyDown, { passive: false });
-    window.addEventListener("keyup", handleKeyUp);
-    window.addEventListener("blur", clearDirect);
-    document.addEventListener("visibilitychange", clearDirect);
+    if (!isLocal) return;
+    const detach = initControls(() => useGameStore.getState().isPaused);
+    const unsubscribe = useGameStore.subscribe((state, previous) => {
+      if (state.isPaused !== previous.isPaused) clearDrivingInput();
+    });
     return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("keyup", handleKeyUp);
-      window.removeEventListener("blur", clearDirect);
-      document.removeEventListener("visibilitychange", clearDirect);
+      unsubscribe();
+      detach();
     };
   }, [isLocal]);
 
@@ -105,6 +98,7 @@ export const Vehicle = ({
       velocityRef.current = velocity;
       if (!physicsReady.current && ref.current) {
         physicsReady.current = true;
+        ref.current.matrix.decompose(ref.current.position, ref.current.quaternion, ref.current.scale);
         if (objectRef) objectRef.current = ref.current;
         onPhysicsReady?.();
       }
@@ -115,6 +109,33 @@ export const Vehicle = ({
       if (objectRef) objectRef.current = null;
     };
   }, [api, objectRef, onPhysicsReady, ref]);
+
+  useEffect(()=>{
+    if(!localRecovery || !isLocal || !course) return;
+    const reset=(event:KeyboardEvent)=>{
+      if(event.code!=="KeyR" || event.repeat || useGameStore.getState().isPaused) return;
+      const checkpoint=useGameStore.getState().checkpoint;
+      const gate=sampleCourse(course,checkpoint===0?-12:(checkpoint-1)*course.length/course.gateCount+4);
+      clearDrivingInput();
+      if(ref.current) ref.current.userData.poseReset=(ref.current.userData.poseReset??0)+1;
+      api.position.set(gate.x,.96,gate.z);
+      api.rotation.set(0,Math.atan2(-gate.tx,-gate.tz),0);
+      api.velocity.set(0,0,0);
+      api.angularVelocity.set(0,0,0);
+    };
+    const flip=()=>{
+      if(process.env.NODE_ENV!=="development" || !training || !ref.current)return;
+      api.rotation.set(Math.PI,ref.current.rotation.y,0);
+      api.velocity.set(0,0,0);
+    };
+    window.addEventListener("keydown",reset);
+    if(training) window.addEventListener("vn-test-flip",flip);
+    return ()=>{
+      window.removeEventListener("keydown",reset);
+      window.removeEventListener("vn-test-flip",flip);
+      updateAssistedInput(null);
+    };
+  },[api,course,isLocal,localRecovery,ref,training]);
 
   useFrame((_, frameDelta) => {
     const race = useGameStore.getState();
@@ -153,21 +174,20 @@ export const Vehicle = ({
       visibleGearRef.current = optimalGear;
     }
 
-    const keys = directKeysRef.current;
-    const directThrottle = keys.ArrowUp || touchInput.forward ? 1 : 0;
-    const directSteering =
-      Number(Boolean(keys.ArrowLeft) || touchInput.left) -
-      Number(Boolean(keys.ArrowRight) || touchInput.right);
-    const directBrake = Boolean(keys.ArrowDown) || touchInput.backward;
-    const directHandbrake = Boolean(keys.Space) || touchInput.handbrake;
-    const directNitro = Boolean(keys.ShiftLeft || keys.ShiftRight) || touchInput.nitro;
-    const steeringInput = directSteering || controls.steering;
-    const throttleInput = Math.max(directThrottle, controls.throttle);
-    const brakeInput = directBrake || controls.brake;
-    const handbrakeInput = directHandbrake || controls.handbrake;
-    const nitroInput = directNitro || controls.nitro;
+    if (training && course) {
+      const direction = new THREE.Vector3(0, 0, -1).applyQuaternion(body.quaternion);
+      updateAssistedInput(pursuit(course, body.position.x, body.position.z, direction.x, direction.z, speedKmh / 3.6,
+        training === "wall" && race.raceTime > 3, training === "fast" ? carConfig.topSpeed : undefined));
+    }
+    const {
+      steering: steeringInput,
+      throttle: throttleInput,
+      brake: brakeInput,
+      handbrake: handbrakeInput,
+      nitro: nitroInput,
+    } = getInputState();
 
-    const maxSteer = THREE.MathUtils.degToRad(35);
+    const maxSteer = THREE.MathUtils.degToRad(ARCADE_DRIVING.steeringDegrees);
     const speedSensitiveSteer = maxSteer * (1 - Math.min(speedKmh / carConfig.topSpeed, 0.7));
     const steerAngle = steeringInput * speedSensitiveSteer;
     steeringRef.current = steerAngle;
@@ -179,7 +199,7 @@ export const Vehicle = ({
     const currentHorizontalVelocity = new THREE.Vector3(vx, 0, vz);
     const engineLimit = carConfig.topSpeed / 3.6;
     const speedLimit = THREE.MathUtils.lerp(engineLimit, 25, Math.abs(steeringInput));
-    const acceleration = (brakeInput ? -22 : throttleInput ? 8 : -5) * delta;
+    const acceleration = (brakeInput ? -ARCADE_DRIVING.braking : throttleInput ? ARCADE_DRIVING.acceleration : -5) * delta;
     let nextSpeed = THREE.MathUtils.clamp(currentHorizontalVelocity.length() + acceleration, 0, engineLimit);
     nextSpeed = Math.min(nextSpeed, Math.max(speedLimit, currentHorizontalVelocity.length() - 13 * delta));
 
@@ -207,7 +227,7 @@ export const Vehicle = ({
 
     if (nitroInput && nitroLevelRef.current > 0) {
       nitroLevelRef.current = Math.max(0, nitroLevelRef.current - delta * 20);
-      nextSpeed += 6 * delta;
+      nextSpeed += ARCADE_DRIVING.nitroBoost * delta;
 
       if (Math.floor(nitroLevelRef.current / 5) > Math.floor((nitroLevelRef.current + delta * 20) / 5)) {
         const pos: [number, number, number] = [ref.current.position.x, ref.current.position.y - 0.5, ref.current.position.z - 2.2];
@@ -240,69 +260,7 @@ export const Vehicle = ({
     });
   });
 
-  const wheelPositions: [number, number, number][] = [
-    [-1.08, -0.5, 1.6],
-    [1.08, -0.5, 1.6],
-    [-1.08, -0.5, -1.6],
-    [1.08, -0.5, -1.6],
-  ];
-
-  return (
-    <group ref={ref}>
-      <mesh
-        castShadow
-        receiveShadow
-        position={[0, 0.15, 0]}
-      >
-        <boxGeometry args={[2.2, 0.65, 4.05]} />
-        <meshStandardMaterial
-          color={carConfig.color}
-          metalness={0.72}
-          roughness={0.22}
-        />
-      </mesh>
-
-      <mesh position={[0, 0.7, 0.25]} castShadow>
-        <boxGeometry args={[2.0, 0.55, 1.35]} />
-        <meshStandardMaterial color="#151b22" metalness={0.35} roughness={0.18} />
-      </mesh>
-      <mesh position={[0, 0.72, 0.48]} castShadow>
-        <boxGeometry args={[1.55, 0.32, 0.95]} />
-        <meshStandardMaterial color="#263a4a" metalness={0.5} roughness={0.12} />
-      </mesh>
-      <mesh position={[0, 0.03, -1.0]} castShadow>
-        <boxGeometry args={[3.35, 0.12, 0.25]} />
-        <meshStandardMaterial color="#090b0d" metalness={0.25} roughness={0.55} />
-      </mesh>
-      <mesh position={[0, 0.47, -1.0]} castShadow>
-        <boxGeometry args={[2.55, 0.08, 0.16]} />
-        <meshStandardMaterial color={carConfig.color} emissive={carConfig.color} emissiveIntensity={0.35} />
-      </mesh>
-      <mesh position={[0, 0.22, 1.0]} castShadow>
-        <boxGeometry args={[3.2, 0.1, 0.18]} />
-        <meshStandardMaterial color="#d7e5e8" emissive="#d7e5e8" emissiveIntensity={0.4} />
-      </mesh>
-
-      {wheelPositions.map((pos, i) => (
-        <WheelComponent key={i} position={pos} />
-      ))}
-    </group>
-  );
-};
-
-const WheelComponent = ({ position }: { position: [number, number, number] }) => {
-  return (
-    <mesh position={position} rotation={[0, 0, Math.PI / 2]} castShadow>
-      <cylinderGeometry args={[0.42, 0.42, 0.34, 16]} />
-      <meshStandardMaterial color="#0a0d10" metalness={0.8} roughness={0.2} />
-      <mesh position={[0, 0.18, 0]} rotation={[0, Math.PI / 2, 0]}>
-        <cylinderGeometry args={[0.16, 0.16, 0.02, 12]} />
-        <meshStandardMaterial color="#b7c1c4" metalness={0.85} roughness={0.18} />
-      </mesh>
-    </mesh>
-  );
+  return <group ref={ref}><CarVisual carId={carId} color={paint ?? carConfig.color} speed={() => speedRef.current / 3.6} steering={() => steeringRef.current} clearcoat /></group>;
 };
 
 export default Vehicle;
-
-

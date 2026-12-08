@@ -1,9 +1,25 @@
-﻿import { io, Socket } from "socket.io-client";
+import { io, Socket } from "socket.io-client";
 
-export type ConnectionState = "CONNECTING" | "CONNECTED" | "RECONNECTING" | "DISCONNECTED" | "SERVER_OFFLINE";
+export type ConnectionState = "CONNECTING" | "WAKING" | "CONNECTED" | "RECONNECTING" | "DISCONNECTED" | "SERVER_OFFLINE";
 
 let socket: Socket | null = null;
 let connectionState: ConnectionState = "DISCONNECTED";
+export const INITIAL_CONNECT_TIMEOUT = 75_000;
+const WAKE_HINT_DELAY = 4_000;
+const FIRST_TRANSPORT_TIMEOUT = 25_000;
+let initialStartedAt: number | null = null;
+let wakeTimer: ReturnType<typeof setTimeout> | undefined;
+let deadline: ReturnType<typeof setTimeout> | undefined;
+let hasConnected = false;
+
+export const getInitialConnectionStartedAt = () => initialStartedAt;
+
+function clearInitialConnection() {
+  clearTimeout(wakeTimer);
+  clearTimeout(deadline);
+  initialStartedAt = null;
+}
+
 const stateListeners = new Set<(state: ConnectionState) => void>();
 
 /** Round-trip time to the multiplayer server, in ms (null until measured). */
@@ -85,6 +101,7 @@ export const getClientId = (): string => {
 export const hasSocketUrl = (): boolean => getSocketUrl() !== null;
 
 const setConnectionState = (state: ConnectionState) => {
+  if (connectionState === state) return;
   connectionState = state;
   stateListeners.forEach((listener) => listener(state));
   // Log state changes for debugging
@@ -144,28 +161,32 @@ export const initSocket = (): Socket | null => {
   }
   if (!socket) {
     socket = io(socketUrl, {
-      transports: ["polling", "websocket"],
+      transports: ["websocket", "polling"],
       tryAllTransports: true,
       reconnection: true,
-      reconnectionAttempts: 4,
+      reconnectionAttempts: Infinity,
       reconnectionDelay: 1000,
       reconnectionDelayMax: 8000,
       autoConnect: false,
-      timeout: 7000,
+      timeout: FIRST_TRANSPORT_TIMEOUT,
     });
 
     socket.io.on("reconnect_attempt", () => {
-      setConnectionState("RECONNECTING");
+      if (hasConnected) setConnectionState("RECONNECTING");
     });
 
     socket.on("connect", () => {
+      clearInitialConnection();
+      hasConnected = true;
+      socket?.io.reconnectionAttempts(4);
+      if (socket) socket.io.opts.timeout = 7000;
       setConnectionState("CONNECTED");
       startLatencyMonitor(socket!);
     });
 
     socket.on("connect_error", (err) => {
       console.warn("[Socket] Connection error:", err.message);
-      setConnectionState(socket?.active ? "RECONNECTING" : "SERVER_OFFLINE");
+      if (hasConnected) setConnectionState(socket?.active ? "RECONNECTING" : "SERVER_OFFLINE");
     });
 
     socket.on("disconnect", (reason) => {
@@ -187,6 +208,8 @@ export const initSocket = (): Socket | null => {
 export const getSocket = (): Socket | null => socket;
 
 export const disconnectSocket = () => {
+  clearInitialConnection();
+  hasConnected = false;
   if (socket) {
     socket.removeAllListeners();
     socket.disconnect();
@@ -199,14 +222,29 @@ export const disconnectSocket = () => {
 /** Force a fresh connection attempt, useful for manual retry. */
 export const retryConnection = () => {
   if (socket?.connected) return socket;
+  clearInitialConnection();
   socket?.disconnect();
+  setConnectionState("DISCONNECTED");
   return connectSocket();
 };
 
 export const connectSocket = () => {
   const s = initSocket();
   if (s && !s.active) {
-    setConnectionState("CONNECTING");
+    if (!hasConnected && initialStartedAt === null) {
+      initialStartedAt = Date.now();
+      wakeTimer = setTimeout(() => {
+        if (!s.connected && initialStartedAt !== null) setConnectionState("WAKING");
+      }, WAKE_HINT_DELAY);
+      deadline = setTimeout(() => {
+        clearInitialConnection();
+        if (!s.connected) {
+          s.disconnect();
+          setConnectionState("SERVER_OFFLINE");
+        }
+      }, INITIAL_CONNECT_TIMEOUT);
+    }
+    if (connectionState !== "WAKING") setConnectionState("CONNECTING");
     s.connect();
   }
   return s;

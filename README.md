@@ -8,10 +8,10 @@ real-time multiplayer rooms over Socket.IO.
 
 ## Features
 
-- 6 procedural supercars with distinct specs (top speed, grip, nitro, drift)
+- 6 replaceable GLB car models with distinct specs (top speed, grip, nitro, drift)
 - 3 tracks: Neon Tokyo (night/rain), Dubai Highway (sunset), Monaco Coast (day)
 - Single-player vs 5 AI + multiplayer rooms for up to 8 players
-- Drift scoring, nitro boost, damage model, 3 camera-affecting quality presets
+- Drift scoring, nitro boost, damage model, 4 graphics presets
 - Lobby with room codes, ready states, live chat, countdown + synced race clock
 
 ## Controls
@@ -25,6 +25,18 @@ real-time multiplayer rooms over Socket.IO.
 | Nitro      | Shift            |
 | Camera     | C                |
 | Pause      | Escape           |
+
+## Lobby invites
+
+Share /lobby?code=XXXXXX to open the Join screen with the room code filled in. Guests select Ready. The host can start once all players are connected and ready. If the socket connection drops, Retry immediately requests a new connection.
+
+## Preview telemetry and fonts
+
+Use /race?debug=1 on the Vercel Preview deployment URL or branch URL to inspect window.__vn. The build takes those hostnames from Vercel's system environment variables only for a Preview build. Local development also requires `?debug=1`. The production host disables telemetry even with the flag.
+
+Fonts are served by the application. The layout reads Geist Sans and Geist Mono from the pinned Next.js package and Barlow Condensed from @fontsource/barlow-condensed. An installed checkout can run npm run build offline without any external font service.
+
+Browser regressions run with npm run test:browser after npx playwright install chromium. Set VN_TEST_BROWSER=msedge to use installed Microsoft Edge. Set VN_TEST_URL to use an already running web server instead of launching the local pair.
 
 ## Quickstart
 
@@ -43,55 +55,23 @@ cd server; npm install; npm run dev   # socket on http://localhost:3001
 `.env.local` controls the mode: `NEXT_PUBLIC_SOCKET_URL=http://localhost:3001`
 for local multiplayer, empty value = single-player only (no connection attempt).
 
+## Car models
+
+Drop prepared GLBs into `public/models/raw/` and update the root `models.json`. The same manifest drives the car renderer and Credits. Run `npm run models:check` before committing. See [Adding cars](docs/ADDING-CARS.md) for optimization, wheel names and licensing.
+
 ## Production deploy
 
-Web (Vercel, automatic on push to `main`) + socket server (separate host)
-is the only supported topology — Vercel cannot hold the persistent
-Socket.IO process in `server/`.
+Open a PR from `redesign/premium` to `main` and validate the Vercel Preview. After an approved merge, switch the Render production server to `main` and verify the deployed SHA. See [Merge readiness](docs/MERGE-READINESS.md) for environment scopes, checks and rollback.
 
-### Option A: Render (one-click blueprint)
+Vercel serves the Next.js app. The persistent Socket.IO server runs separately.
+For a new Render service, use the repository's `render.yaml` Blueprint and check
+`GET /health` on its HTTPS URL. The lobby shows a waking state during a cold
+start. On Vercel, `GET /api/health` reports whether multiplayer is configured.
 
-1. Push this repo to GitHub, then in Render: **New → Blueprint**,
-   point it at the repo. `render.yaml` builds `Dockerfile` and sets
-   `ALLOWED_ORIGINS=https://gt-umber-alpha.vercel.app` for you.
-2. After deploy, copy the service URL
-   (e.g. `https://velocity-nexus-server.onrender.com`) and verify
-   `GET <url>/health` returns `{"ok":true,…}`.
-   Note: Render free web services sleep when idle — the first lobby visit
-   after idle takes ~30–60s to wake (lobby shows RECONNECTING meanwhile).
-
-### Option B: Railway (Dockerfile)
-
-1. Railway: **New Project → Deploy from GitHub repo**,
-   select this repo. The root `Dockerfile` builds `server/` only
-   (`railway.json` pins the Dockerfile builder + `/health` check).
-2. Set service variable
-   `ALLOWED_ORIGINS=https://gt-umber-alpha.vercel.app`,
-   then **Generate Domain** under service Settings → Networking.
-3. Verify `GET https://<your-domain>/health` returns `{"ok":true,…}`.
-
-### Wire the web app (both options)
-
-```powershell
-# Add for BOTH Production and Preview scopes — preview builds need it too.
-vercel env add NEXT_PUBLIC_SOCKET_URL production
-vercel env add NEXT_PUBLIC_SOCKET_URL preview
-# paste: https://<your-server-host>  (no trailing slash)
-git push origin main   # Vercel rebuilds; /lobby flips to CONNECTED
-```
-
-The client upgrades the scheme to match the page (http->https / ws->wss on any
-TLS page), so a stray `http://` value will not trip mixed-content blocking.
-
-Set `ALLOWED_ORIGINS` on the socket host to include the production domain and
-Vercel previews (`https://gt-umber-alpha.vercel.app,https://*.vercel.app`); the
-server matches wildcard entries.
-
-Health checks: the socket server exposes `GET /health` (rooms, players,
-uptime); the web app exposes `GET /api/health` (uptime monitor target).
-
-Local dev is unchanged: `NEXT_PUBLIC_SOCKET_URL=http://localhost:3001`
-in `.env.local` + `npm run server:dev`.
+Railway can also run the Socket.IO server from the root Dockerfile and
+`railway.json`. Set `ALLOWED_ORIGINS` to the permitted client origins and generate
+a public domain under the service's networking settings. Use that HTTPS URL in
+the Vercel `NEXT_PUBLIC_SOCKET_URL` environment variable and rebuild.
 
 ## Scripts
 

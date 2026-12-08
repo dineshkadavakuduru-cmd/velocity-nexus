@@ -1,0 +1,131 @@
+# Capability inventory
+
+## Installed skills
+
+- `answers-ask-user-input:answers-ask-user-input`
+- `answers-charts:answers-charts`
+- `answers-image-picker:answers-image-picker`
+- `answers-images:answers-images`
+- `answers-learning:answers-learning`
+- `browser:control-browser`
+- `computer-use:computer-use`
+- `demos:answers-ask-user-input`
+- `demos:onboarding-artifact-creation`
+- `demos:onboarding-email`
+- `demos:onboarding-learn-writing-style`
+- `demos:onboarding-messaging`
+- `demos:onboarding-parallel-research`
+- `demos:onboarding-setup-pet`
+- `demos:onboarding-website-creation`
+- `documents:documents`
+- `google-drive:google-docs`
+- `google-drive:google-drive`
+- `google-drive:google-drive-comments`
+- `google-drive:google-sheets`
+- `google-drive:google-slides`
+- `openai-library:library`
+- `openai-library:library-file-and-goal-links`
+- `pages:maintain-space`
+- `pages:manage-schedules`
+- `pages:organize-space`
+- `pages:write-page`
+- `pdf:pdf`
+- `personal-context:personal-context`
+- `plugin-management:plugin-management`
+- `presentations:Presentations`
+- `resolve-recipients:resolve-recipients`
+- `sales:index`
+- `sites:sites`
+- `sites:sites-remix`
+- `spreadsheets:Spreadsheets`
+- `spreadsheets:excel-live-control`
+- `static-app-previews:static-app-previews`
+- `supabase:supabase`
+- `supabase:supabase-postgres-best-practices`
+- `superpowers:brainstorming`
+- `superpowers:diagnosing-superpowers`
+- `superpowers:dispatching-parallel-agents`
+- `superpowers:executing-plans`
+- `superpowers:finishing-a-development-branch`
+- `superpowers:receiving-code-review`
+- `superpowers:requesting-code-review`
+- `superpowers:subagent-driven-development`
+- `superpowers:systematic-debugging`
+- `superpowers:test-driven-development`
+- `superpowers:using-git-worktrees`
+- `superpowers:using-superpowers`
+- `superpowers:verification-before-completion`
+- `superpowers:writing-plans`
+- `superpowers:writing-skills`
+- `template-creator:template-creator`
+- `vercel:access-protected-vercel-deployment`
+- `vercel:ai-gateway`
+- `vercel:ai-sdk`
+- `vercel:auth`
+- `vercel:bootstrap`
+- `vercel:build-agents`
+- `vercel:cdn-caching`
+- `vercel:chat-sdk`
+- `vercel:create-a-backend`
+- `vercel:custom-metrics`
+- `vercel:deployments-cicd`
+- `vercel:domains`
+- `vercel:env-vars`
+- `vercel:eve`
+- `vercel:flags-sdk`
+- `vercel:is-agentic`
+- `vercel:knowledge-update`
+- `vercel:marketplace`
+- `vercel:microfrontends`
+- `vercel:queues`
+- `vercel:react-best-practices`
+- `vercel:routing-middleware`
+- `vercel:runtime-cache`
+- `vercel:vercel-agent`
+- `vercel:vercel-cli`
+- `vercel:vercel-connect`
+- `vercel:vercel-firewall`
+- `vercel:vercel-functions`
+- `vercel:vercel-sandbox`
+- `vercel:vercel-services`
+- `vercel:vercel-storage`
+- `vercel:verification`
+- `vercel:workflow`
+- `visualize:visualize`
+- `work-pets:create-pet`
+- `work-pets:pets`
+- `work-pets:update-pet`
+- `work-skill-creator:skill-creator`
+- `work-visualize:visualize`
+- `writing-blocks:writing-blocks`
+
+## Apps, plugins and MCP namespaces
+
+- `mcp__codex_apps__automations`
+- `mcp__codex_apps__chatgpt_space`
+- `mcp__codex_apps__github`
+- `mcp__codex_apps__gmail`
+- `mcp__codex_apps__google_calendar`
+- `mcp__codex_apps__google_contacts`
+- `mcp__codex_apps__google_drive`
+- `mcp__codex_apps__hotline`
+- `mcp__codex_apps__library`
+- `mcp__codex_apps__linkedin`
+- `mcp__codex_apps__personal_context`
+- `mcp__codex_apps__pets`
+- `mcp__codex_apps__plugin_management`
+- `mcp__codex_apps__safety_settings`
+- `mcp__codex_apps__scispace`
+- `mcp__codex_apps__search_service`
+- `mcp__codex_apps__sites`
+- `mcp__codex_apps__supabase`
+- `mcp__codex_apps__tinyfish`
+- `mcp__codex_apps__vercel`
+- `mcp__node_repl`
+- `mcp__cua_repl` (unified-computer-use)
+- `image_gen`
+- `skills`
+
+Skill-provider plugins are identified by the prefixes in the installed list above. Native work tools also expose shell execution, patching, image viewing and collaboration.
+
+The closest frontend skills are **Vercel React Best Practices**, **Sites**, **Sites Remix**, **Static App Previews**, and the visualization skills. React Best Practices applies directly to this existing Next.js project. The visual review uses the supplied studio rubric because there is no dedicated taste skill.

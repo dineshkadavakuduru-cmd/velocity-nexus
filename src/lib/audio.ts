@@ -1,4 +1,4 @@
-﻿import { Howl, HowlOptions, Howler } from "howler";
+import { Howl, HowlOptions, Howler } from "howler";
 
 type SoundName =
   | "engineIdle"
@@ -198,7 +198,9 @@ export const updateEngineSound = (rpm: number, gear: number, throttle: number): 
       }
 
       blend = Math.max(0, Math.min(1, blend));
-      layer.sound.volume(engineVolume * blend * throttle);
+      const pitch = .76 + .62 * rpmRatio + Math.min(gear, 6) * .015;
+      layer.sound.rate(pitch);
+      layer.sound.volume(engineVolume * blend * (.22 + .78 * throttle));
       if (blend > 0 && !layer.sound.playing()) {
         layer.sound.play();
       }

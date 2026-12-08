@@ -1,9 +1,9 @@
-﻿"use client";
+"use client";
 
 import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGameStore } from "@/stores/gameStore";
-import { COLORS } from "@/lib/constants";
+import { SCENE_PALETTE } from "@/lib/constants";
 import * as THREE from "three";
 
 interface SpeedLinesProps {
@@ -45,7 +45,7 @@ export const SpeedLines = ({ speed, quality = "High" }: SpeedLinesProps) => {
           <meshBasicMaterial
             transparent
             side={THREE.DoubleSide}
-            color={COLORS.primary}
+            color={SCENE_PALETTE.accent}
             opacity={0}
           />
         </mesh>

@@ -1,326 +1,144 @@
-﻿"use client";
+"use client";
 
-import { useState, useCallback, useEffect, useSyncExternalStore } from "react";
-import { useRouter } from "next/navigation";
-import { motion, AnimatePresence } from "motion/react";
-import { NeonText, GlassmorphicPanel, SparklesBackground, LatencyIndicator } from "@/components/ui";
-import { RoomCreator, PlayerList, ChatBox, ReadyButton } from "@/components/lobby";
-import { COLORS } from "@/lib/constants";
-import { useLobbyStore } from "@/stores/lobbyStore";
+import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ActionLink, Button, Chip, Input, Page, Panel, Select, Tabs, Toast } from "@/components/ui/Primitives";
+import { CAR_CONFIGS, TRACK_CONFIGS, GAME_CONSTANTS } from "@/lib/constants";
+import { getConnectionState, getInitialConnectionStartedAt, onConnectionStateChange, retryConnection } from "@/lib/socket";
 import { useMultiplayer } from "@/hooks/useMultiplayer";
-import { getConnectionState, onConnectionStateChange, retryConnection } from "@/lib/socket";
+import { useLobbyStore } from "@/stores/lobbyStore";
+import { useGameStore } from "@/stores/gameStore";
+import type { RaceSettings } from "@/types";
 
-const LobbyPage = () => {
-  const [mode, setMode] = useState<"create" | "join">("create");
-  const { roomCode, settings, isLoading, error: lobbyError } = useLobbyStore();
-  const { createRoom, joinRoom, leaveRoom, raceStatus } = useMultiplayer(true);
+const statusText = {
+  CONNECTING: "Connecting to multiplayer server…",
+  WAKING: "Waking the server. The first connection can take up to 75 seconds.",
+  CONNECTED: "Connected to multiplayer server",
+  RECONNECTING: "Reconnecting…",
+  DISCONNECTED: "Idle",
+  SERVER_OFFLINE: "Multiplayer server unavailable",
+} as const;
+
+function Lobby({ invite }: { invite: string }) {
   const router = useRouter();
-  const [playerName, setPlayerName] = useState("Racer");
-  const [joinCode, setJoinCode] = useState("");
-  const connectionState = useSyncExternalStore(onConnectionStateChange, getConnectionState, () => "CONNECTING");
-
-  const handleCreateRoom = useCallback(() => {
-    createRoom(playerName, settings);
-  }, [createRoom, playerName, settings]);
-
-  const handleJoinRoom = useCallback(() => {
-    joinRoom(joinCode.toUpperCase(), playerName);
-  }, [joinCode, playerName, joinRoom]);
-
-  const handleCodeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value.toUpperCase().slice(0, 6);
-    setJoinCode(value);
-  };
+  const mp = useMultiplayer(true);
+  const room = useLobbyStore();
+  const selectedCar = useGameStore(state => state.selectedCarId);
+  const selectedTrack = useGameStore(state => state.selectedTrackId);
+  const [mode, setMode] = useState<"create" | "join">(invite ? "join" : "create");
+  const [name, setName] = useState("Racer");
+  const [code, setCode] = useState(invite);
+  const [carId, setCarId] = useState<string | null>(null);
+  const [trackId, setTrackId] = useState<string | null>(null);
+  const [conditions, setConditions] = useState<Partial<RaceSettings>>({});
+  const [message, setMessage] = useState("");
+  const [notice, setNotice] = useState("");
+  const [elapsed, setElapsed] = useState(0);
+  const connection = useSyncExternalStore<ReturnType<typeof getConnectionState>>(onConnectionStateChange, getConnectionState, () => "DISCONNECTED");
+  const connected = connection === "CONNECTED";
+  const activeTrack = TRACK_CONFIGS.find(track => track.id === (trackId ?? selectedTrack)) ?? TRACK_CONFIGS[0];
+  const settings = { ...room.settings, trackId: activeTrack.id, carId: carId ?? selectedCar,
+    laps: activeTrack.laps, weather: activeTrack.weather, timeOfDay: activeTrack.timeOfDay, ...conditions };
+  const canStart = connected && room.players.length >= GAME_CONSTANTS.MIN_PLAYERS &&
+    room.players.every(player => player.isReady && player.isConnected);
 
   useEffect(() => {
-    if (roomCode && (raceStatus === "countdown" || raceStatus === "racing")) {
-      router.replace("/race?mode=multiplayer");
-    }
-  }, [roomCode, raceStatus, router]);
+    if (room.roomCode && (mp.raceStatus === "countdown" || mp.raceStatus === "racing")) router.replace("/race?mode=multiplayer");
+  }, [room.roomCode, mp.raceStatus, router]);
 
-  const getConnectionStatusText = () => {
-    switch (connectionState) {
-      case "CONNECTING":
-        return "Connecting to multiplayer server...";
-      case "CONNECTED":
-        return "Connected to multiplayer server";
-      case "RECONNECTING":
-        return "Reconnecting...";
-      case "DISCONNECTED":
-        return "Disconnected from server";
-      case "SERVER_OFFLINE":
-        return "Multiplayer server unavailable";
-      default:
-        return "Unknown connection state";
-    }
-  };
+  useEffect(() => {
+    if (connection !== "WAKING") return;
+    const refresh = () => setElapsed(Math.floor(Math.max(0, Date.now() - (getInitialConnectionStartedAt() ?? Date.now())) / 1000));
+    refresh();
+    const tick = setInterval(refresh, 1000);
+    return () => clearInterval(tick);
+  }, [connection]);
 
-  const getConnectionStatusColor = () => {
-    switch (connectionState) {
-      case "CONNECTED":
-        return COLORS.neonGreen;
-      case "CONNECTING":
-      case "RECONNECTING":
-        return COLORS.neonOrange;
-      case "DISCONNECTED":
-      case "SERVER_OFFLINE":
-        return COLORS.accent;
-      default:
-        return COLORS.textSecondary;
-    }
-  };
-
-  if (!roomCode) {
-    return (
-      <div className="min-h-screen w-full bg-background relative overflow-hidden">
-        <SparklesBackground className="absolute inset-0" density={0.5} />
-
-        <div className="relative z-10 min-h-screen flex flex-col items-center justify-center px-6 py-12">
-          <motion.div
-            className="text-center mb-12"
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.8 }}
-          >
-            <NeonText color={COLORS.primary} glowIntensity="high" className="text-4xl sm:text-6xl mb-4">
-              MULTIPLAYER LOBBY
-            </NeonText>
-
-            <p className="text-secondary max-w-2xl mx-auto text-lg">
-              Create a room to race friends, or join an existing room with a 6-character code.
-            </p>
-            <motion.p
-              className="mt-4 text-sm"
-              style={{ color: getConnectionStatusColor() }}
-              role="status"
-            >
-              {getConnectionStatusText()}
-            </motion.p>
-            <div className="mt-3 flex justify-center">
-              <LatencyIndicator />
-            </div>
-            {connectionState !== "CONNECTED" && (
-              <div className="mt-3 flex flex-wrap items-center justify-center gap-3 text-sm">
-                {(connectionState === "SERVER_OFFLINE" || connectionState === "DISCONNECTED") && (
-                  <button onClick={retryConnection} className="underline underline-offset-4 text-secondary hover:text-foreground">
-                    Retry
-                  </button>
-                )}
-                <a href="/race?mode=single" className="underline underline-offset-4 text-secondary hover:text-foreground">
-                  Play single-player instead
-                </a>
-              </div>
-            )}
-          </motion.div>
-
-          <div className="flex gap-4 mb-8">
-            <motion.button
-              onClick={() => setMode("create")}
-              className={`px-6 py-2 rounded-full font-display font-bold transition-all`}
-              style={{
-                background: mode === "create"
-                  ? `linear-gradient(135deg, ${COLORS.primary}30, ${COLORS.neonOrange}30)`
-                  : "rgba(30, 30, 30, 0.6)",
-                color: mode === "create" ? COLORS.primary : COLORS.textSecondary,
-                border: `1px solid ${mode === "create" ? COLORS.primary : COLORS.border}`,
-              }}
-              whileHover={{ scale: 1.05 }}
-            >
-              CREATE ROOM
-            </motion.button>
-            <motion.button
-              onClick={() => setMode("join")}
-              className={`px-6 py-2 rounded-full font-display font-bold transition-all`}
-              style={{
-                background: mode === "join"
-                  ? `linear-gradient(135deg, ${COLORS.neonOrange}30, ${COLORS.primary}30)`
-                  : "rgba(30, 30, 30, 0.6)",
-                color: mode === "join" ? COLORS.neonOrange : COLORS.textSecondary,
-                border: `1px solid ${mode === "join" ? COLORS.neonOrange : COLORS.border}`,
-              }}
-              whileHover={{ scale: 1.05 }}
-            >
-              JOIN ROOM
-            </motion.button>
-          </div>
-
-          <AnimatePresence mode="wait">
-            {mode === "create" ? (
-              <motion.div
-                key="create"
-                initial={{ opacity: 0, x: -50 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: 50 }}
-                transition={{ duration: 0.3 }}
-                className="w-full max-w-md"
-              >
-                <GlassmorphicPanel className="p-6" hover>
-                  <NeonText color={COLORS.primary} className="text-xl mb-4">
-                    CREATE ROOM
-                  </NeonText>
-
-                  <div className="space-y-4">
-                    <div>
-                      <label className="block text-sm text-secondary mb-2">Your Name</label>
-                      <input
-                        type="text"
-                        value={playerName}
-                        onChange={(e) => setPlayerName(e.target.value)}
-                        className="w-full px-4 py-2 rounded-lg bg-input border border-border text-foreground focus:outline-none focus:border-primary transition-colors"
-                        placeholder="Enter your name"
-                      />
-                    </div>
-
-                    <RoomCreator />
-                  </div>
-
-                  <div className="mt-4">
-                    <motion.button
-                      onClick={handleCreateRoom}
-                      disabled={isLoading || connectionState !== "CONNECTED"}
-                      className="w-full px-6 py-3 rounded-xl font-display font-bold text-lg"
-                      style={{
-                        background: connectionState === "CONNECTED"
-                          ? `linear-gradient(135deg, ${COLORS.primary}40, ${COLORS.neonOrange}40)`
-                          : "rgba(40, 40, 40, 0.4)",
-                        border: `1px solid ${connectionState === "CONNECTED" ? COLORS.primary : COLORS.border}`,
-                        color: COLORS.textPrimary,
-                      }}
-                      whileHover={connectionState === "CONNECTED" ? { boxShadow: `${COLORS.primary}30 0 0 20px, ${COLORS.neonOrange}20 0 0 30px` } : {}}
-                      whileTap={connectionState === "CONNECTED" ? { scale: 0.95 } : {}}
-                    >
-                      {connectionState === "CONNECTED" ? "CREATE RACE" : "WAITING FOR SERVER..."}
-                    </motion.button>
-                  </div>
-                </GlassmorphicPanel>
-              </motion.div>
-            ) : (
-              <motion.div
-                key="join"
-                initial={{ opacity: 0, x: 50 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -50 }}
-                transition={{ duration: 0.3 }}
-                className="w-full max-w-md"
-              >
-                <GlassmorphicPanel className="p-6" hover>
-                  <NeonText color={COLORS.neonOrange} className="text-xl mb-4">
-                    JOIN ROOM
-                  </NeonText>
-
-                  <div className="space-y-4">
-                    <div>
-                      <label className="block text-sm text-secondary mb-2">Your Name</label>
-                      <input
-                        type="text"
-                        value={playerName}
-                        onChange={(e) => setPlayerName(e.target.value)}
-                        className="w-full px-4 py-2 rounded-lg bg-input border border-border text-foreground focus:outline-none focus:border-primary transition-colors"
-                        placeholder="Enter your name"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-sm text-secondary mb-2">Room Code</label>
-                      <input
-                        type="text"
-                        value={joinCode}
-                        onChange={handleCodeChange}
-                        className="w-full px-4 py-3 rounded-lg bg-input border-2 border-primary text-foreground text-center text-3xl font-display font-bold tracking-widest focus:outline-none focus:border-secondary transition-all"
-                        placeholder="______"
-                        maxLength={6}
-                      />
-                      <div className="mt-2 text-center text-xs text-secondary">
-                        Enter the 6-character room code
-                      </div>
-                    </div>
-                  </div>
-
-                  <motion.button
-                    onClick={handleJoinRoom}
-                    disabled={joinCode.length !== 6 || isLoading || connectionState !== "CONNECTED"}
-                    className="mt-4 w-full px-6 py-3 rounded-xl font-display font-bold text-lg transition-all"
-                    style={{
-                      background: joinCode.length === 6 && connectionState === "CONNECTED"
-                        ? `linear-gradient(135deg, ${COLORS.neonOrange}40, ${COLORS.primary}40)`
-                        : "rgba(40, 40, 40, 0.4)",
-                      border: `1px solid ${COLORS.neonOrange}`,
-                      color: COLORS.textPrimary,
-                    }}
-                    whileHover={joinCode.length === 6 && connectionState === "CONNECTED" ? { boxShadow: `${COLORS.neonOrange}30 0 0 20px` } : {}}
-                    whileTap={joinCode.length === 6 && connectionState === "CONNECTED" ? { scale: 0.95 } : {}}
-                  >
-                    {connectionState === "CONNECTED" ? "JOIN RACE" : "WAITING FOR SERVER..."}
-                  </motion.button>
-                </GlassmorphicPanel>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          {lobbyError && (
-            <motion.div
-              className="mt-4 px-4 py-2 rounded-lg text-center"
-              style={{
-                background: "rgba(255, 145, 0, 0.2)",
-                border: `1px solid ${COLORS.neonOrange}`,
-                color: COLORS.neonOrange,
-              }}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-            >
-              {lobbyError}
-            </motion.div>
-          )}
-        </div>
-      </div>
-    );
+  async function copy(kind: "code" | "link") {
+    if (!room.roomCode) return;
+    try {
+      const url = new URL("/lobby", location.origin);
+      url.searchParams.set("code", room.roomCode);
+      await navigator.clipboard.writeText(kind === "code" ? room.roomCode : url.href);
+      setNotice(kind === "code" ? "Room code copied." : "Invite link copied.");
+    } catch { setNotice("Clipboard unavailable. Share the room code shown above."); }
   }
 
-  return (
-    <div className="min-h-screen w-full bg-background relative overflow-hidden">
-      <SparklesBackground className="absolute inset-0" density={0.5} />
-
-      <div className="relative z-10 min-h-screen flex flex-col items-center px-6 py-12">
-        <motion.div
-          className="text-center mb-8"
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-        >
-          <NeonText color={COLORS.primary} glowIntensity="high" className="text-2xl">
-            ROOM {roomCode}
-          </NeonText>
-          {connectionState !== "CONNECTED" && (
-            <div className="mt-3 flex flex-wrap justify-center gap-3 text-sm">
-              <span role="status">{getConnectionStatusText()}</span>
-              <button onClick={retryConnection} className="underline">Retry</button>
-              <a href="/race?mode=single" className="underline">Play single-player instead</a>
-            </div>
-          )}
-        </motion.div>
-
-        <div className="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 space-y-6">
-            <PlayerList />
-            <ChatBox />
-          </div>
-
-          <div className="space-y-6">
-            <ReadyButton />
-            <motion.button
-              onClick={leaveRoom}
-              className="w-full px-6 py-2 rounded-xl font-display font-bold text-sm"
-              style={{ border: `1px solid ${COLORS.border}`, color: COLORS.textSecondary }}
-              whileTap={{ scale: 0.95 }}
-            >
-              LEAVE ROOM
-            </motion.button>
-          </div>
-        </div>
-      </div>
+  return <Page title="Multiplayer" description="Host a race or join friends with a room code.">
+    <div className="vn-connection">
+      <span role="status" aria-live="polite"><Chip className={connected ? "vn-connected" : ""}>{statusText[connection]}</Chip></span>
+      {connection === "WAKING" && <span className="vn-label" aria-label="Elapsed connection time">{elapsed} s elapsed</span>}
+      {!connected && <><Button onClick={() => retryConnection()}>Retry</Button><ActionLink href="/race?mode=single" tone="quiet">Play solo</ActionLink></>}
     </div>
-  );
-};
+    {room.error && <Toast danger>{room.error}</Toast>}
+    <div className="vn-lobby-grid">
+      <Panel className="vn-stack">
+        <Tabs label="Room mode">
+          <Button aria-pressed={mode === "create"} onClick={() => setMode("create")}>Create room</Button>
+          <Button aria-pressed={mode === "join"} onClick={() => setMode("join")}>Join room</Button>
+        </Tabs>
+        <form className="vn-stack" onSubmit={event => {
+          event.preventDefault();
+          if (!connected || room.roomCode || room.isLoading) return;
+          if (mode === "create") void mp.createRoom(name, settings);
+          else void mp.joinRoom(code, name);
+        }}>
+          <label>Driver name<Input value={name} onChange={event => setName(event.target.value)} placeholder="Enter your name" required maxLength={24} /></label>
+          {mode === "join" ? <label>Room code<Input value={code} placeholder="______" pattern="[A-Z2-9]{6}" required maxLength={6}
+            onChange={event => setCode(event.target.value.toUpperCase().replace(/[^A-Z2-9]/g, ""))} /></label> : <>
+            <div className="vn-fields">
+              <label>Circuit<Select value={settings.trackId} onChange={event => { setTrackId(event.target.value); setConditions({}); }}>{TRACK_CONFIGS.map(track => <option key={track.id} value={track.id}>{track.name}</option>)}</Select></label>
+              <label>Car<Select value={settings.carId} onChange={event => setCarId(event.target.value)}>{CAR_CONFIGS.map(car => <option key={car.id} value={car.id}>{car.name}</option>)}</Select></label>
+            </div>
+            <div className="vn-fields">
+              <label>AI drivers<Input type="number" min={0} max={6} value={settings.aiCount} onChange={event=>setConditions({...conditions,aiCount:Number(event.target.value)})} /></label>
+              <label>Laps<Input type="number" min={1} max={10} value={settings.laps} onChange={event => setConditions({ ...conditions, laps: Number(event.target.value) })} required /></label>
+              <label>Weather<Select value={settings.weather} onChange={event => setConditions({ ...conditions, weather: event.target.value as RaceSettings["weather"] })}>{["clear", "rain", "fog", "storm"].map(value => <option key={value}>{value}</option>)}</Select></label>
+              <label>Time<Select value={settings.timeOfDay} onChange={event => setConditions({ ...conditions, timeOfDay: event.target.value as RaceSettings["timeOfDay"] })}>{["day", "night", "sunset", "dawn"].map(value => <option key={value}>{value}</option>)}</Select></label>
+            </div>
+          </>}
+          <Button tone="primary" type="submit" disabled={!connected || room.isLoading || !!room.roomCode || (mode === "join" && code.length !== 6)}>
+            {connected ? mode === "create" ? "Create race" : "Join race" : "Waiting for server…"}
+          </Button>
+        </form>
+      </Panel>
+      <Panel className="vn-stack vn-room">
+        {room.roomCode ? <>
+          <div className="vn-row"><h2>ROOM {room.roomCode}</h2><Chip>{room.players.filter(player => player.isReady).length}/{room.players.length} ready</Chip></div>
+          <div className="vn-actions"><Button onClick={() => void copy("code")}>Copy code</Button><Button onClick={() => void copy("link")}>Copy link</Button></div>
+          {notice && <Toast>{notice}</Toast>}
+          <ul className="vn-roster" aria-label="Players">
+            {room.players.map(player => <li key={player.id}>
+              <div><strong>{player.name}</strong><small>{CAR_CONFIGS.find(car => car.id === player.carId)?.name ?? "Car pending"}</small></div>
+              <Chip>{!player.isConnected ? "Disconnected" : player.isReady ? "Ready" : "Waiting"}</Chip>
+            </li>)}
+          </ul>
+          <div className="vn-chat" role="log" aria-label="Room chat">
+            {room.messages.length ? room.messages.map(item => <p key={item.id}><strong>{item.playerName}</strong> {item.message}</p>) : <p>No messages yet.</p>}
+          </div>
+          <form className="vn-join" onSubmit={event => {
+            event.preventDefault();
+            if (!connected || !message.trim()) return;
+            mp.sendChatMessage(message);
+            setMessage("");
+          }}><Input aria-label="Message" placeholder="Message" value={message} onChange={event => setMessage(event.target.value)} maxLength={200} />
+            <Button type="submit" disabled={!connected || !message.trim()}>Send</Button></form>
+          <div className="vn-actions">
+            {room.isHost ? <Button tone="primary" disabled={!canStart} onClick={mp.startRace}>Start race</Button>
+              : <Button tone="primary" disabled={!connected} onClick={() => mp.setPlayerReady(!room.isReady)}>{room.isReady ? "Cancel ready" : "Ready to race"}</Button>}
+            <Button tone="quiet" onClick={() => { mp.leaveRoom(); setNotice(""); }}>Leave room</Button>
+          </div>
+        </> : <><h2>Race room</h2><p>The driver list and chat appear here when you join or create a room.</p></>}
+      </Panel>
+    </div>
+  </Page>;
+}
 
-export default LobbyPage;
-
-
+function LobbyInvite() {
+  const code = useSearchParams().get("code")?.trim().toUpperCase() ?? "";
+  const invite = /^[A-Z2-9]{6}$/.test(code) ? code : "";
+  return <Lobby key={invite} invite={invite} />;
+}
+export default function LobbyPage() {
+  return <Suspense fallback={<Page title="Multiplayer"><p role="status">Loading lobby…</p></Page>}><LobbyInvite /></Suspense>;
+}

@@ -1,9 +1,9 @@
-﻿"use client";
+"use client";
 
 import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGameStore } from "@/stores/gameStore";
-import { COLORS } from "@/lib/constants";
+import { SCENE_PALETTE } from "@/lib/constants";
 import * as THREE from "three";
 
 interface TrailEffectProps {
@@ -84,7 +84,7 @@ export const TrailEffect = ({
         <lineBasicMaterial
           attach="material"
           transparent
-          color={COLORS.primary}
+          color={SCENE_PALETTE.accent}
           opacity={0.4}
           toneMapped={false}
         />

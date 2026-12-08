@@ -1,156 +1,18 @@
 @import "tailwindcss";
-
-:root {
-  --background: #0a0a0a;
-  --foreground: #ededed;
-  --card: #111111;
-  --card-foreground: #f0f0f0;
-  --primary: #00f0ff;
-  --primary-glow: #00f0ff40;
-  /* Readable body/label purple. The old #ff00ff80 rendered as a dark purple
-     on the black background (≈2:1 contrast); this keeps the neon identity
-     while clearing WCAG AA/AAA for text. */
-  --secondary: #e6b8ff;
-  --accent: #ff00ff;
-  --accent-glow: #ff00ff40;
-  --border: #222222;
-  --input: #1a1a1a;
-  --ring: #00f0ff;
-  --radius: 0.5rem;
-}
+@import "./design.css";
+@import "./screens.css";
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-primary: var(--primary);
-  --color-primary-glow: var(--primary-glow);
-  --color-secondary: var(--secondary);
-  --color-accent: var(--accent);
-  --color-accent-glow: var(--accent-glow);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --font-sans: var(--font-rajdhani, "Rajdhani"), system-ui, sans-serif;
-  --font-mono: var(--font-rajdhani, "Rajdhani"), system-ui, monospace;
-  --font-display: var(--font-orbitron, "Orbitron"), monospace;
+  --color-foreground: var(--text);
+  --color-border: var(--line);
+  --font-sans: var(--font-geist), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), monospace;
+  --font-display: var(--font-barlow-condensed), system-ui, sans-serif;
 }
-
 @layer base {
-  * {
-    @apply border-border;
-  }
-  body {
-    @apply bg-background text-foreground;
-    font-family: var(--font-sans);
-    overflow-x: hidden;
-  }
-  .font-display {
-    font-family: var(--font-display);
-  }
-}
-
-@layer utilities {
-  .bg-gradient-radial {
-    background-image: radial-gradient(var(--tw-gradient-stops));
-  }
-  .bg-gradient-conic {
-    background-image: conic-gradient(var(--tw-gradient-stops));
-  }
-  .glass {
-    background: rgba(17, 17, 17, 0.7);
-    backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-  }
-  .glass-light {
-    background: rgba(255, 255, 255, 0.1);
-    backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-  }
-  .neon-text {
-    color: #00f0ff;
-    /* Restrained halo: still neon, but the letters stay crisp instead of
-       washing out into a bright blob on dark backgrounds. */
-    text-shadow: 0 0 6px rgba(0, 240, 255, 0.35),
-                 0 0 12px rgba(0, 240, 255, 0.15);
-  }
-  .hero-title {
-    color: #f7f5ef;
-    letter-spacing: -0.06em;
-    text-shadow: 0 10px 40px rgba(0, 0, 0, 0.55);
-  }
-  .hero-subtitle {
-    color: #e0c2ff;
-    line-height: 1.65;
-  }
-  .neon-text-pink {
-    color: #ff7bf5;
-    text-shadow: 0 0 6px rgba(255, 0, 255, 0.32),
-                 0 0 12px rgba(255, 0, 255, 0.14);
-  }
-  .glow-primary {
-    box-shadow: 0 0 16px rgba(0, 240, 255, 0.5),
-                0 0 32px rgba(0, 240, 255, 0.3);
-  }
-  .glow-accent {
-    box-shadow: 0 0 16px rgba(255, 0, 255, 0.5),
-                0 0 32px rgba(255, 0, 255, 0.3);
-  }
-  .glow-primary-hover {
-    box-shadow: 0 0 24px rgba(0, 240, 255, 0.7),
-                0 0 48px rgba(0, 240, 255, 0.4);
-  }
-  .border-glow {
-    border: 1px solid transparent;
-    box-shadow: 0 0 0 1px rgba(0, 240, 255, 0.3);
-  }
-  .border-glow-pink {
-    border: 1px solid transparent;
-    box-shadow: 0 0 0 1px rgba(255, 0, 255, 0.3);
-  }
-
-  .hero-cta {
-    font-family: var(--font-display);
-    font-weight: 700;
-    border-radius: 9999px;
-    border-width: 2px;
-    border-style: solid;
-    border-color: #d6a85f;
-    color: var(--foreground);
-    transition: box-shadow 0.3s ease, transform 0.3s ease, border-color 0.3s ease;
-    background: #d6a85f;
-    color: #151515;
-    box-shadow: 0 12px 30px rgba(214, 168, 95, 0.18);
-  }
-  .hero-cta:hover {
-    box-shadow: 0 16px 38px rgba(214, 168, 95, 0.3);
-    transform: translateY(-2px);
-  }
-
-  .nav-link {
-    font-family: var(--font-display);
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    color: var(--foreground);
-    transition: color 0.2s ease;
-  }
-  .nav-link:hover {
-    color: var(--primary);
-  }
-
-  .feature-card {
-    border-radius: 0.75rem;
-    border-width: 1px;
-    border-style: solid;
-    border-color: var(--border);
-    padding: 1.5rem;
-    background: rgba(17, 17, 17, 0.7);
-    backdrop-filter: blur(20px);
-    transition: box-shadow 0.3s ease, transform 0.3s ease;
-  }
-  .feature-card:hover {
-    box-shadow: 0 0 16px rgba(0, 240, 255, 0.3);
-    transform: translateY(-2px);
-  }
+  body { --font-display: var(--font-barlow-condensed), system-ui, sans-serif; --font-mono: var(--font-geist-mono), monospace; background: var(--bg); color: var(--text); }
+  button, input, select { font: inherit; }
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  progress, input[type="range"], input[type="checkbox"], meter { accent-color: var(--accent); }
+  p { line-height: 1.6; }
 }

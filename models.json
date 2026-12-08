@@ -1,0 +1,38 @@
+{
+  "phantom-gt": {
+    "file": "/models/kenney/race.glb",
+    "author": "Kenney",
+    "source": "https://kenney.nl/assets/car-kit",
+    "license": "CC0-1.0"
+  },
+  "rosso-corsa": {
+    "file": "/models/kenney/sedan-sports.glb",
+    "author": "Kenney",
+    "source": "https://kenney.nl/assets/car-kit",
+    "license": "CC0-1.0"
+  },
+  "hyperion": {
+    "file": "/models/kenney/race-future.glb",
+    "author": "Kenney",
+    "source": "https://kenney.nl/assets/car-kit",
+    "license": "CC0-1.0"
+  },
+  "titan": {
+    "file": "/models/kenney/suv-luxury.glb",
+    "author": "Kenney",
+    "source": "https://kenney.nl/assets/car-kit",
+    "license": "CC0-1.0"
+  },
+  "apex-rsr": {
+    "file": "/models/kenney/hatchback-sports.glb",
+    "author": "Kenney",
+    "source": "https://kenney.nl/assets/car-kit",
+    "license": "CC0-1.0"
+  },
+  "venom-x": {
+    "file": "/models/kenney/sedan.glb",
+    "author": "Kenney",
+    "source": "https://kenney.nl/assets/car-kit",
+    "license": "CC0-1.0"
+  }
+}

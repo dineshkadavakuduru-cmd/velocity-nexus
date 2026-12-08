@@ -1,6 +1,6 @@
 ﻿import { create } from "zustand";
 import { devtools, persist } from "zustand/middleware";
-import { PlayerState, RaceStatus, Vector3, Quaternion, QualityPreset, DamageState } from "@/types";
+import { RaceSettings, PlayerState, RaceStatus, Vector3, Quaternion, QualityPreset, DamageState } from "@/types";
 import { CAR_CONFIGS, DEFAULT_CONTROLS, CAMERA_MODES } from "@/lib/constants";
 import type { CameraMode } from "@/lib/constants";
 
@@ -28,6 +28,14 @@ interface GameState {
   cameraMode: CameraMode;
   selectedCarId: string;
   selectedTrackId: string;
+  carPaints: Record<string, string>;
+  raceConditions: Pick<RaceSettings, "trackId" | "weather" | "timeOfDay"> | null;
+  lapTimes: number[];
+  lapStartedAt: number | null;
+  lapSplits: number[];
+  bestSplits: number[];
+  splitDelta: number | null;
+  personalBestAt: number | null;
   isPaused: boolean;
   isMuted: boolean;
   driftPoints: number;
@@ -49,6 +57,9 @@ interface GameState {
   setCameraMode: (mode: CameraMode) => void;
   setSelectedCar: (carId: string) => void;
   setSelectedTrack: (trackId: string) => void;
+  setCarPaint: (id: string, color: string) => void;
+  setRaceConditions: (conditions: GameState["raceConditions"]) => void;
+  recordTiming: (checkpoint: number, recordedBest: number | null) => void;
   setPaused: (paused: boolean) => void;
   setMuted: (muted: boolean) => void;
   setDriftPoints: (points: number) => void;
@@ -88,6 +99,14 @@ export const useGameStore = create<GameState>()(
         cameraMode: CAMERA_MODES[0] as CameraMode,
         selectedCarId: "phantom-gt",
         selectedTrackId: "neon-tokyo",
+        carPaints: {},
+        raceConditions: null,
+        lapTimes: [],
+        lapStartedAt: null,
+        lapSplits: [],
+        bestSplits: [],
+        splitDelta: null,
+        personalBestAt: null,
         isPaused: false,
         isMuted: false,
         driftPoints: 0,
@@ -146,8 +165,31 @@ export const useGameStore = create<GameState>()(
         setSelectedCar: (carId) => set({ selectedCarId: carId }),
 
         setSelectedTrack: (trackId) => set({ selectedTrackId: trackId }),
+        setCarPaint: (id, color) => set(state => ({ carPaints: { ...state.carPaints, [id]: color } })),
+        setRaceConditions: (raceConditions) => set({ raceConditions }),
+        recordTiming: (checkpoint, recordedBest) => set(state => {
+          const elapsed = state.raceTime - (state.lapStartedAt ?? state.raceTime);
+          if (checkpoint === 0) {
+            if (state.lapStartedAt === null) return { lapStartedAt: state.raceTime };
+            if (!(elapsed > 0)) return {};
+            return {
+              lapTimes: [...state.lapTimes, elapsed],
+              bestSplits: elapsed < Math.min(...state.lapTimes) ? state.lapSplits : state.bestSplits,
+              lapStartedAt: state.raceTime,
+              lapSplits: [],
+              splitDelta: null,
+              personalBestAt: elapsed < (recordedBest ?? Infinity) ? state.raceTime : state.personalBestAt,
+            };
+          }
+          const reference = state.bestSplits[checkpoint];
+          const lapSplits = state.lapSplits.slice();
+          lapSplits[checkpoint] = elapsed;
+          return { lapSplits, splitDelta: reference === undefined ? null : elapsed - reference };
+        }),
 
-        setPaused: (paused) => set({ isPaused: paused }),
+        setPaused: (paused) => set(paused
+          ? { isPaused: true, throttle: 0, steering: 0, brake: false, handbrake: false, nitro: false }
+          : { isPaused: false }),
 
         setMuted: (muted) => set({ isMuted: muted }),
 
@@ -162,6 +204,12 @@ export const useGameStore = create<GameState>()(
             players: {},
             raceStatus: "lobby",
             raceTime: 0,
+            lapTimes: [],
+            lapStartedAt: null,
+            lapSplits: [],
+            bestSplits: [],
+            splitDelta: null,
+            personalBestAt: null,
             countdown: 3,
             currentLap: 1,
             checkpoint: 0,

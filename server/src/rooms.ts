@@ -1,8 +1,9 @@
+import { courseFor, raceBots } from "./course-rules";
 import type { Server } from "socket.io";
 import type { PlayerState, RaceSettings, Room } from "./types";
 import { sanitizeRaceSettings } from "./validation";
 
-export const GAME_TICK_RATE = 60;
+export const GAME_TICK_RATE = 25;
 export const COUNTDOWN_DURATION = 3;
 export const RACE_TIMEOUT_MS = 300000;
 export const RESULT_GRACE_MS = 30000;
@@ -10,6 +11,12 @@ export const RESULT_GRACE_MS = 30000;
 export const DISCONNECT_GRACE_MS = Math.max(500, Number(process.env.DISCONNECT_GRACE_MS) || 30000);
 
 export const rooms = new Map<string, Room>();
+export function publicPlayer(player:PlayerState) {
+  const {clientId,travelCredit,lastUpdateAt,...visible}=player;
+  return visible;
+}
+export const roomRoster = (room:Room) => [...room.players.values()].map(publicPlayer);
+
 export const playerRooms = new Map<string, string>();
 
 /**
@@ -61,10 +68,12 @@ export const createRoom = (
   const room: Room = {
     roomCode,
     players: new Map(),
+    retired: [],
     settings: sanitizeRaceSettings(settings),
     status: "lobby",
     hostId: hostSocketId,
     createdAt: Date.now(),
+    activityAt: Date.now(),
     raceStartTime: 0,
     countdownInterval: null,
     tickInterval: null,
@@ -138,6 +147,8 @@ export const removePlayerFromRoom = (io: Server, roomCode: string, playerId: str
   const room = rooms.get(roomCode);
   if (!room) return;
   clearGraceTimer(playerId);
+  const leaving = room.players.get(playerId);
+  if (leaving && room.status === "racing") room.retired.push(leaving);
   room.players.delete(playerId);
   if (playerRooms.get(playerId) === roomCode) playerRooms.delete(playerId);
   let hostChanged = false;
@@ -157,7 +168,7 @@ export const removePlayerFromRoom = (io: Server, roomCode: string, playerId: str
     return;
   }
   io.to(roomCode).emit("room_update", {
-    players: Array.from(room.players.values()),
+    players: roomRoster(room),
     settings: room.settings,
     roomCode: room.roomCode,
     hostId: room.hostId,
@@ -167,7 +178,8 @@ export const removePlayerFromRoom = (io: Server, roomCode: string, playerId: str
 
 export const broadcastGameState = (io: Server, room: Room) => {
   const players: Record<string, unknown> = {};
-  room.players.forEach((player, id) => {
+  [...room.players.values(), ...raceBots(room, Date.now())].forEach(player => {
+    const id = player.id;
     players[id] = {
       position: player.position,
       rotation: player.rotation,
@@ -182,15 +194,16 @@ export const broadcastGameState = (io: Server, room: Room) => {
       finishTime: player.finishTime,
     };
   });
-  io.to(room.roomCode).emit("game_state", {
+  io.to(room.roomCode).volatile.emit("game_state", {
     players,
+    serverTime: Date.now(),
     raceTime: (Date.now() - room.raceStartTime) / 1000,
     raceStatus: room.status,
   });
 };
 
 export const calculateRaceResults = (room: Room) => {
-  const sorted = Array.from(room.players.values()).sort((a, b) => {
+  const sorted = [...room.players.values(), ...room.retired, ...raceBots(room, Date.now())].sort((a, b) => {
     if (a.finished && b.finished) return a.finishTime - b.finishTime;
     if (a.finished) return -1;
     if (b.finished) return 1;
@@ -208,38 +221,60 @@ export const calculateRaceResults = (room: Room) => {
   }));
 };
 
+export function finishRace(io:Server, room:Room) {
+  if (room.status !== "racing") return;
+  clearTimers(room);
+  room.status="finished";
+  room.results=calculateRaceResults(room);
+  io.to(room.roomCode).emit("race_finish",{results:room.results});
+  schedulePostRaceCleanup(io,room);
+}
+
+export function rematch(io:Server, room:Room) {
+  clearTimers(room);
+  room.status="lobby";
+  room.raceStartTime=0;
+  room.retired=[];
+  room.results=undefined;
+  room.activityAt=Date.now();
+  room.players.forEach(player=>{
+    player.isReady=player.id===room.hostId;
+    player.finished=false;
+    player.finishTime=0;
+    player.currentLap=1;
+    player.checkpoint=0;
+  });
+  io.to(room.roomCode).emit("rematch_lobby",{roomCode:room.roomCode,hostId:room.hostId,players:roomRoster(room)});
+}
+
 export const startCountdown = (io: Server, room: Room) => {
   if (room.status !== "lobby") return;
-  let count = COUNTDOWN_DURATION;
-  room.status = "countdown";
-  room.countdownInterval = setInterval(() => {
-    io.to(room.roomCode).emit("countdown", { count });
-    if (count <= 0 && room.countdownInterval) {
-      clearInterval(room.countdownInterval);
-      room.countdownInterval = null;
-      room.status = "racing";
-      room.raceStartTime = Date.now();
-      io.to(room.roomCode).emit("race_start", { startTime: room.raceStartTime });
-      room.tickInterval = setInterval(() => {
-        if (room.status === "racing") {
-          broadcastGameState(io, room);
-        } else if (room.tickInterval) {
-          clearInterval(room.tickInterval);
-          room.tickInterval = null;
-        }
-      }, 1000 / GAME_TICK_RATE);
-      room.finishTimeout = setTimeout(() => {
-        if (room.status === "racing") {
-          room.status = "finished";
-          if (room.tickInterval) {
-            clearInterval(room.tickInterval);
-            room.tickInterval = null;
-          }
-          io.to(room.roomCode).emit("race_finish", { results: calculateRaceResults(room) });
-          schedulePostRaceCleanup(io, room);
-        }
-      }, RACE_TIMEOUT_MS);
-    }
-    count--;
-  }, 1000);
+  room.status="countdown";
+  room.raceStartTime=Date.now()+COUNTDOWN_DURATION*1000;
+  [...room.players.values()].forEach((player,i)=>{
+    const grid=courseFor(room.settings.trackId).grid[i];
+    player.position={x:grid.x,y:grid.y,z:grid.z};
+    player.rotation={x:0,y:Math.sin(grid.heading/2),z:0,w:Math.cos(grid.heading/2)};
+    player.velocity={x:0,y:0,z:0};
+    player.lastUpdateAt=room.raceStartTime;
+    player.travelCredit=6;
+  });
+  io.to(room.roomCode).emit("room_update", {players:roomRoster(room),settings:room.settings,roomCode:room.roomCode,hostId:room.hostId});
+  const notify=()=>io.to(room.roomCode).emit("countdown",{
+    count:Math.max(0,Math.ceil((room.raceStartTime-Date.now())/1000)), startsAt:room.raceStartTime, serverTime:Date.now(),
+  });
+  notify();
+  room.countdownInterval=setInterval(()=>{
+    notify();
+    if(Date.now()<room.raceStartTime) return;
+    if(room.countdownInterval) clearInterval(room.countdownInterval);
+    room.countdownInterval=null;
+    room.status="racing";
+    io.to(room.roomCode).emit("race_start",{startTime:room.raceStartTime});
+    room.tickInterval=setInterval(()=>{
+      broadcastGameState(io,room);
+      if([...room.players.values()].every(player=>player.finished) && raceBots(room,Date.now()).every(bot=>bot.finished)) finishRace(io,room);
+    },1000/GAME_TICK_RATE);
+    room.finishTimeout=setTimeout(()=>finishRace(io,room),RACE_TIMEOUT_MS);
+  },250);
 };

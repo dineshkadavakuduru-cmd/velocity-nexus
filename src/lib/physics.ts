@@ -1,5 +1,12 @@
 ﻿import { VehicleConfig, TrackConfig } from "@/types";
 
+export const ARCADE_DRIVING = {
+  acceleration: 8,
+  braking: 22,
+  steeringDegrees: 35,
+  nitroBoost: 6,
+} as const;
+
 export interface PhysicsConfig {
   gravity: [number, number, number];
   fixedTimeStep: number;

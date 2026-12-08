@@ -31,13 +31,28 @@ async function main() {
   ok("3 tracks with checkpoints + grid", () => {
     assert.strictEqual(constants.TRACK_CONFIGS.length, 3);
     for (const t of constants.TRACK_CONFIGS) {
-      assert.strictEqual(t.checkpoints.length, 10, t.id);
+      assert.strictEqual(t.checkpoints.length, t.course.gateCount, t.id);
+      assert.ok(t.checkpoints.length >= 10 && t.checkpoints.length <= 14, t.id);
+      assert.strictEqual(t.length, Math.round(t.course.length), t.id);
+      assert.ok(t.startPositions.every((p: { x: number; z: number }) => Math.hypot(p.x, p.z) < 60), t.id);
       assert.strictEqual(t.startPositions.length, 8, t.id);
       assert.ok(t.thumbnail.endsWith(".jpg"), t.id);
     }
   });
   ok("quality presets", () => {
     for (const q of ["Ultra", "High", "Medium", "Low"]) assert.ok(constants.QUALITY_PRESETS[q], q);
+  });
+
+  const interpolation = await load("src/lib/interpolation.ts");
+  ok("remote poses interpolate 120 ms behind and cap prediction at 60 ms", () => {
+    const rotation = { x: 0, y: 0, z: 0, w: 1 };
+    const velocity = { x: 20, y: 0, z: 0 };
+    interpolation.setPlayerStateSnapshot("smoke", { position: { x: 0, y: 1, z: 0 }, rotation, velocity }, 1000);
+    interpolation.setPlayerStateSnapshot("smoke", { position: { x: 2, y: 1, z: 0 }, rotation, velocity }, 1100);
+    assert.equal(interpolation.samplePlayerSnapshot("smoke", 1170).position.x, 1);
+    assert.equal(interpolation.samplePlayerSnapshot("smoke", 1600).position.x, 3.2);
+    interpolation.clearInterpolationBuffer("smoke");
+    assert.equal(interpolation.samplePlayerSnapshot("smoke"), null);
   });
 
   // --- game store ---

@@ -19,6 +19,7 @@ export type PlayerState = {
   isReady: boolean;
   isConnected: boolean;
   lastUpdateAt: number;
+  travelCredit?: number;
 };
 
 export type RaceSettings = {
@@ -36,6 +37,9 @@ export type RaceStatus = "lobby" | "countdown" | "racing" | "finished";
 export type Room = {
   roomCode: string;
   players: Map<string, PlayerState>;
+  retired: PlayerState[];
+  results?: {id:string;name:string;position:number;finishTime:number}[];
+  activityAt: number;
   settings: RaceSettings;
   status: RaceStatus;
   hostId: string;

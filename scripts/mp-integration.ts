@@ -10,6 +10,7 @@
 // in-race movement synchronization, disconnect signalling and reconnect
 // re-association (same client identity reclaims its slot).
 import assert from "node:assert";
+import { CIRCUITS } from "../src/lib/track-definitions";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { io, type Socket } from "socket.io-client";
@@ -95,12 +96,22 @@ async function main() {
 
   // Run the compiled server in-process so there is no orphaned child to manage.
   process.env.PORT = String(PORT);
-  process.env.ALLOWED_ORIGINS = "*";
+  process.env.ALLOWED_ORIGINS = "https://gt-umber-alpha.vercel.app,https://*.vercel.app";
   // Short grace window so reconnect/expiry behaviour is testable in seconds.
   process.env.DISCONNECT_GRACE_MS = "3000";
   await import(pathToFileURL(path.join(__dirname, "..", "server", "dist", "index.js")).href);
 
   const health = await waitForServer();
+  for (const origin of ["https://gt-umber-alpha.vercel.app", "https://velocity-nexus-preview.vercel.app", "https://unlisted.invalid"]) {
+    const allowed = !origin.endsWith(".invalid");
+    const reply = await fetch(URL + "/socket.io/?EIO=4&transport=polling", { headers: { Origin: origin } });
+    ok("polling origin " + origin, () => assert.equal(reply.status, allowed ? 200 : 403));
+    if (allowed) assert.equal(reply.headers.get("access-control-allow-origin"), origin);
+    const client = io(URL, { forceNew: true, reconnection: false, transports: ["websocket"], extraHeaders: { Origin: origin } });
+    await nextEvent(client, allowed ? "connect" : "connect_error");
+    client.disconnect();
+    ok("WebSocket origin " + origin, () => assert.ok(true));
+  }
   ok("GET /health returns ok", () => assert.strictEqual(health.ok, true));
 
   // --- invalid / unknown room codes ---
@@ -176,15 +187,44 @@ async function main() {
   }
 
   // --- in-race movement synchronization ---
-  const raceStart = nextEvent<{ startTime: number }>(guest, "race_start", 10000);
-  guest.emit("ready_state", { roomCode: created.roomCode, isReady: true });
-  await raceStart;
-  ok("countdown completes and race_start fires", () => assert.ok(true));
+  const earlyStartError = nextEvent<string>(host, "error");
+  host.emit("start_race", { roomCode: created.roomCode });
+  const earlyStartMessage = await earlyStartError;
+  ok("host cannot start while a guest is unready", () => assert.match(earlyStartMessage, /Not all players are ready/));
 
+  let countdowns = 0;
+  const onCountdown = () => { countdowns++; };
+  guest.on("countdown", onCountdown);
+  const readySeen = waitForEvent<RoomUpdate>(
+    host, "room_update", (d) => d.players.every((p) => p.isReady),
+  );
+  guest.emit("ready_state", { roomCode: created.roomCode, isReady: true });
+  await readySeen;
+
+  const guestStartError = nextEvent<string>(guest, "error");
+  guest.emit("start_race", { roomCode: created.roomCode });
+  const guestStartMessage = await guestStartError;
+  ok("ready guest cannot request a start", () => assert.match(guestStartMessage, /Only the host/));
+  // The first countdown tick would arrive one second after an automatic start.
+  await new Promise((resolve) => setTimeout(resolve, 1250));
+  ok("guest Ready never starts the countdown", () => assert.equal(countdowns, 0));
+  guest.off("countdown", onCountdown);
+
+  const raceStart = nextEvent<{ startTime: number }>(guest, "race_start", 10000);
+  const hostRaceStart = nextEvent<{ startTime: number }>(host, "race_start", 10000);
+  host.emit("start_race", { roomCode: created.roomCode });
+  const [guestStart, hostStart] = await Promise.all([raceStart, hostRaceStart]);
+  ok("host starts everyone on the same countdown", () => {
+    assert.ok(hostStart.startTime > 0);
+    assert.equal(guestStart.startTime, hostStart.startTime);
+  });
+
+  const spawn = CIRCUITS[0].startPositions[0];
+  const move = { x: spawn.x + .5, y: spawn.y, z: spawn.z };
   const syncedState = withTimeout(
     new Promise<{ players: Record<string, { position: { x: number } }> }>((resolve) => {
       guest.on("game_state", (d: { players: Record<string, { position: { x: number } }> }) => {
-        if (d.players[created.players[0].id]?.position?.x === 5) resolve(d);
+        if (d.players[created.players[0].id]?.position?.x === move.x) resolve(d);
       });
     }),
     6000,
@@ -192,7 +232,7 @@ async function main() {
   );
   host.emit("player_update", {
     roomCode: created.roomCode,
-    position: { x: 5, y: 1, z: 0 },
+    position: move,
     velocity: { x: 0, y: 0, z: 0 },
     rotation: { x: 0, y: 0, z: 0, w: 1 },
     steering: 0,

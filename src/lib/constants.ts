@@ -1,4 +1,5 @@
-﻿import { VehicleConfig, TrackConfig, QualityPreset, Controls, RaceSettings, Vector3 } from "@/types";
+import { CIRCUITS } from "./track-definitions";
+import { VehicleConfig, TrackConfig, QualityPreset, Controls, RaceSettings, Vector3 } from "@/types";
 
 export type { Controls };
 
@@ -7,7 +8,7 @@ export const CAR_CONFIGS: VehicleConfig[] = [
     id: "phantom-gt",
     name: "PHANTOM GT",
     model: "aventador.glb",
-    description: "Aerodynamic masterpiece with razor-sharp design and a naturally aspirated V12. Built for speed and style.",
+    description: "Configured with a 350 km/h speed cap.",
     color: "#ff1744",
     topSpeed: 350,
     acceleration: 9,
@@ -30,7 +31,7 @@ export const CAR_CONFIGS: VehicleConfig[] = [
     id: "rosso-corsa",
     name: "ROSSO CORSA",
     model: "f40.glb",
-    description: "The iconic twin-turbo V8 supercar. Pure driving emotion with every fiber of its being.",
+    description: "The lightest car in the lineup.",
     color: "#ff0000",
     topSpeed: 330,
     acceleration: 8,
@@ -53,8 +54,8 @@ export const CAR_CONFIGS: VehicleConfig[] = [
     id: "hyperion",
     name: "HYPERION",
     model: "mclaren-p1.glb",
-    description: "Hybrid hypercar with Formula 1 DNA. Track-focused aerodynamics and lightning-fast acceleration.",
-    color: "#ff00ff",
+    description: "A 360 km/h speed cap and six gears.",
+    color: "#7354A1",
     topSpeed: 360,
     acceleration: 10,
     handling: 8,
@@ -76,7 +77,7 @@ export const CAR_CONFIGS: VehicleConfig[] = [
     id: "titan",
     name: "TITAN",
     model: "chiron.glb",
-    description: "The absolute pinnacle of automotive engineering. Quad-turbo W16 power that defies physics.",
+    description: "A 380 km/h speed cap and seven gears.",
     color: "#00e676",
     topSpeed: 380,
     acceleration: 7,
@@ -99,8 +100,8 @@ export const CAR_CONFIGS: VehicleConfig[] = [
     id: "apex-rsr",
     name: "APEX RSR",
     model: "porsche-gt3.glb",
-    description: "Track-honed precision with naturally aspirated scream. Agility incarnate through every corner.",
-    color: "#00b0ff",
+    description: "The lowest speed cap in the lineup.",
+    color: "#4D7191",
     topSpeed: 320,
     acceleration: 7,
     handling: 10,
@@ -122,7 +123,7 @@ export const CAR_CONFIGS: VehicleConfig[] = [
     id: "venom-x",
     name: "VENOM X",
     model: "agera.glb",
-    description: "The ultimate analog hypercar. Raw, unfiltered speed with a twin-turbo V8 that screams.",
+    description: "The highest speed cap in the lineup.",
     color: "#ff4081",
     topSpeed: 400,
     acceleration: 9,
@@ -154,70 +155,7 @@ export const CAR_CONFIG_MAP: Record<string, VehicleConfig> = CAR_CONFIGS.reduce(
 // Single source of truth for spawn + checkpoint layout, shared with
 // src/components/game/Track.tsx. Cars and tracks render procedurally;
 // the `model` fields below are reserved identifiers for future GLB assets.
-const GRID_START_POSITIONS = [
-  { x: 0, y: 1, z: 30 },
-  { x: 6, y: 1, z: 30 },
-  { x: -6, y: 1, z: 30 },
-  { x: 0, y: 1, z: 24 },
-  { x: 6, y: 1, z: 24 },
-  { x: -6, y: 1, z: 24 },
-  { x: 0, y: 1, z: 18 },
-  { x: -6, y: 1, z: 18 },
-];
-
-const RING_CHECKPOINTS = Array.from({ length: 10 }, (_, i) => {
-  const angle = Math.PI / 2 + (i / 10) * Math.PI * 2;
-  const radius = 34;
-  return { x: Math.cos(angle) * radius, y: 1, z: Math.sin(angle) * radius };
-});
-
-export const TRACK_CONFIGS: TrackConfig[] = [
-  {
-    id: "neon-tokyo",
-    name: "NEON TOKYO",
-    model: "neon-tokyo.glb",
-    environment: "City",
-    difficulty: "Hard",
-    laps: 3,
-    length: 4200,
-    weather: "rain",
-    timeOfDay: "night",
-    thumbnail: "neon-tokyo.jpg",
-    description: "Tight neon-lit corners through the heart of a futuristic city. Rain slicks the streets for maximum challenge.",
-    checkpoints: RING_CHECKPOINTS.map((c) => ({ ...c })),
-    startPositions: GRID_START_POSITIONS.map((c) => ({ ...c })),
-  },
-  {
-    id: "dubai-highway",
-    name: "DUBAI HIGHWAY",
-    model: "dubai-highway.glb",
-    environment: "Desert",
-    difficulty: "Medium",
-    laps: 3,
-    length: 5800,
-    weather: "clear",
-    timeOfDay: "sunset",
-    thumbnail: "dubai-highway.jpg",
-    description: "Long sweeping straights and desert curves bathed in golden sunset light. Perfect for high-speed runs.",
-    checkpoints: RING_CHECKPOINTS.map((c) => ({ ...c })),
-    startPositions: GRID_START_POSITIONS.map((c) => ({ ...c })),
-  },
-  {
-    id: "monaco-coast",
-    name: "MONACO COAST",
-    model: "monaco-coast.glb",
-    environment: "Coastal",
-    difficulty: "Expert",
-    laps: 3,
-    length: 3500,
-    weather: "clear",
-    timeOfDay: "day",
-    thumbnail: "monaco-coast.jpg",
-    description: "Mediterranean coastal circuit with elevation changes, tight tunnels, and sweeping ocean views.",
-    checkpoints: RING_CHECKPOINTS.map((c) => ({ ...c })),
-    startPositions: GRID_START_POSITIONS.map((c) => ({ ...c })),
-  },
-];
+export const TRACK_CONFIGS = CIRCUITS;
 
 export const TRACK_CONFIG_MAP: Record<string, TrackConfig> = TRACK_CONFIGS.reduce(
   (acc, track) => {
@@ -252,12 +190,14 @@ export const GAME_CONSTANTS = {
   DAMAGE_THRESHOLD_MODERATE: 0.4,
 } as const;
 
-export const QUALITY_PRESETS: Record<QualityPreset, { shadows: boolean; antialias: boolean; postprocessing: boolean; particles: number; modelLOD: number; renderScale: number }> = {
-  Ultra: { shadows: true, antialias: true, postprocessing: true, particles: 10000, modelLOD: 3, renderScale: 1.0 },
-  High: { shadows: true, antialias: true, postprocessing: true, particles: 5000, modelLOD: 2, renderScale: 0.9 },
-  Medium: { shadows: true, antialias: false, postprocessing: true, particles: 2000, modelLOD: 1, renderScale: 0.75 },
-  Low: { shadows: false, antialias: false, postprocessing: false, particles: 500, modelLOD: 0, renderScale: 0.6 },
-};
+export const QUALITY_PRESETS = {
+  Low: { minDpr: .50, dprCap: .70, shadowSize: 0, shadowCoverage: 0, bloom: false, details: 3, reflections: false },
+  Medium: { minDpr: .60, dprCap: 1, shadowSize: 256, shadowCoverage: 18, bloom: false, details: 2, reflections: false },
+  High: { minDpr: .70, dprCap: 1.25, shadowSize: 512, shadowCoverage: 25, bloom: true, details: 1, reflections: true },
+  Ultra: { minDpr: 1, dprCap: 2, shadowSize: 1024, shadowCoverage: 38, bloom: true, details: 1, reflections: true },
+} satisfies Record<QualityPreset, {
+  minDpr: number; dprCap: number; shadowSize: number; shadowCoverage: number; bloom: boolean; details: number; reflections: boolean;
+}>;
 
 export const DEFAULT_CONTROLS: Controls = {
   forward: "ArrowUp",
@@ -280,26 +220,10 @@ export const DEFAULT_RACE_SETTINGS: RaceSettings = {
   maxPlayers: 8,
 };
 
-export const COLORS = {
-  primary: "#00f0ff",
-  primaryLight: "#33ffff",
-  primaryDark: "#00b8d9",
-  secondary: "#ff00ff",
-  secondaryLight: "#ff33ff",
-  secondaryDark: "#cc00cc",
-  accent: "#ff1744",
-  accentLight: "#ff4081",
-  background: "#0a0a0a",
-  cardBg: "rgba(17, 17, 17, 0.7)",
-  border: "rgba(255, 255, 255, 0.1)",
-  textPrimary: "#f0f0f0",
-  textSecondary: "#a0a0a0",
-  textMuted: "#666666",
-  neonBlue: "#00f0ff",
-  neonPink: "#ff00ff",
-  neonRed: "#ff1744",
-  neonGreen: "#00e676",
-  neonOrange: "#ff9100",
+export const SCENE_PALETTE = {
+  accent: "#D8A657",
+  text: "#ECE9E2",
+  line: "#26262B",
 } as const;
 
 export const ENGINE_SOUND_SPEEDS = [20, 40, 60, 80, 100, 120, 140, 160, 180, 200] as const;

@@ -1,9 +1,9 @@
-﻿"use client";
+"use client";
 
 import { useRef, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGameStore } from "@/stores/gameStore";
-import { COLORS } from "@/lib/constants";
+import { SCENE_PALETTE } from "@/lib/constants";
 import * as THREE from "three";
 import { useTexture } from "@react-three/drei";
 
@@ -28,8 +28,6 @@ export const ParticleEffects = ({
   playerRef?: React.RefObject<THREE.Object3D | null>;
   quality?: "Ultra" | "High" | "Medium" | "Low";
 }) => {
-  const { speedKmh, handbrake, nitro, throttle } = useGameStore();
-
   const smokeTexture = useTexture("/textures/particles/smoke.png");
   const sparkTexture = useTexture("/textures/particles/spark.png");
   const nitroTexture = useTexture("/textures/particles/nitro-flame.png");
@@ -43,22 +41,18 @@ export const ParticleEffects = ({
     <>
       <SmokeParticles
         playerRef={playerRef}
-        speedKmh={speedKmh}
-        handbrake={handbrake}
         texture={smokeTexture}
         maxParticles={particleCount}
       />
 
       <SparkParticles
         playerRef={playerRef}
-        speedKmh={speedKmh}
         texture={sparkTexture}
         maxParticles={Math.floor(particleCount / 2)}
       />
 
       <NitroFlames
         playerRef={playerRef}
-        isNitro={nitro}
         texture={nitroTexture}
         maxParticles={Math.floor(particleCount / 2)}
       />
@@ -68,14 +62,10 @@ export const ParticleEffects = ({
 
 const SmokeParticles = ({
   playerRef,
-  speedKmh,
-  handbrake,
   texture,
   maxParticles,
 }: {
   playerRef?: React.RefObject<THREE.Object3D | null>;
-  speedKmh: number;
-  handbrake: boolean;
   texture: THREE.Texture;
   maxParticles: number;
 }) => {
@@ -85,7 +75,6 @@ const SmokeParticles = ({
   const alphasRef = useRef<Float32Array>(new Float32Array(maxParticles));
   const sizesRef = useRef<Float32Array>(new Float32Array(maxParticles));
   const activeCountRef = useRef(0);
-  const geometryRef = useRef<THREE.BufferGeometry>(new THREE.BufferGeometry());
 
   useFrame((_, delta) => {
     if (!groupRef.current || !playerRef?.current) return;
@@ -98,6 +87,7 @@ const SmokeParticles = ({
     const sizes = sizesRef.current;
     let count = activeCountRef.current;
 
+    const { handbrake, speedKmh } = useGameStore.getState();
     if (handbrake && speedKmh > 30) {
       const slip = Math.abs(speedKmh / 200);
       const newCount = Math.min(maxParticles, count + Math.floor(slip * 5));
@@ -131,10 +121,9 @@ const SmokeParticles = ({
       }
     }
 
-    points.geometry.attributes.position.needsUpdate = true;
+    points.geometry.setDrawRange(0, count);
+    if (count) points.geometry.attributes.position.needsUpdate = true;
   });
-
-  const pc = Math.min(maxParticles, 500);
 
   return (
     <group ref={groupRef}>
@@ -160,12 +149,10 @@ const SmokeParticles = ({
 
 const SparkParticles = ({
   playerRef,
-  speedKmh,
   texture,
   maxParticles,
 }: {
   playerRef?: React.RefObject<THREE.Object3D | null>;
-  speedKmh: number;
   texture: THREE.Texture;
   maxParticles: number;
 }) => {
@@ -181,7 +168,7 @@ const SparkParticles = ({
     const positions = points.geometry.attributes.position.array as Float32Array;
     let count = activeCountRef.current;
 
-    if (Math.random() < 0.1 && speedKmh > 50) {
+    if (Math.random() < 0.1 && useGameStore.getState().speedKmh > 50) {
       const newCount = Math.min(maxParticles, count + 5);
       for (let i = count; i < newCount; i++) {
         if (!playerRef.current) break;
@@ -203,10 +190,9 @@ const SparkParticles = ({
       }
     }
 
-    points.geometry.attributes.position.needsUpdate = true;
+    points.geometry.setDrawRange(0, count);
+    if (count) points.geometry.attributes.position.needsUpdate = true;
   });
-
-  const pc = Math.min(maxParticles, 200);
 
   return (
     <group ref={groupRef}>
@@ -221,7 +207,7 @@ const SparkParticles = ({
           sizeAttenuation={true}
           transparent
           opacity={1}
-          color={COLORS.accent}
+          color={SCENE_PALETTE.accent}
           depthWrite={false}
         />
       </points>
@@ -231,12 +217,10 @@ const SparkParticles = ({
 
 const NitroFlames = ({
   playerRef,
-  isNitro,
   texture,
   maxParticles,
 }: {
   playerRef?: React.RefObject<THREE.Object3D | null>;
-  isNitro: boolean;
   texture: THREE.Texture;
   maxParticles: number;
 }) => {
@@ -256,6 +240,8 @@ const NitroFlames = ({
     const sizes = sizesRef.current;
     let count = activeCountRef.current;
 
+    const isNitro = useGameStore.getState().nitro;
+    groupRef.current.visible = isNitro;
     if (isNitro) {
       const newCount = Math.min(maxParticles, count + 20);
       for (let i = count; i < newCount; i++) {
@@ -282,13 +268,12 @@ const NitroFlames = ({
       }
     }
 
-    points.geometry.attributes.position.needsUpdate = true;
+    points.geometry.setDrawRange(0, count);
+    if (count) points.geometry.attributes.position.needsUpdate = true;
   });
 
-  const pc = Math.min(maxParticles, 100);
-
   return (
-    <group ref={groupRef} visible={isNitro}>
+    <group ref={groupRef} visible={false}>
       <points>
         <bufferGeometry attach="geometry">
           <bufferAttribute attach="attributes-position" args={[positionsRef.current, 3]} />
@@ -303,7 +288,7 @@ const NitroFlames = ({
           transparent
           alphaTest={0.01}
           depthWrite={false}
-          color={COLORS.accent}
+          color={SCENE_PALETTE.accent}
           toneMapped={false}
         />
       </points>
